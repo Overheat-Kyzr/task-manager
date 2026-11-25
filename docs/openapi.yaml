@@ -5,6 +5,10 @@ info:
   description: |
     Базовый REST API менеджера задач.
     API поддерживает теги и совместную работу над задачами.
+    Неподдерживаемый HTTP-метод возвращает 405 (METHOD_NOT_ALLOWED) с заголовком Allow.
+    Неподдерживаемый тип содержимого запроса возвращает 415 (UNSUPPORTED_MEDIA_TYPE).
+    Неожиданная ошибка сервера возвращает 500 (INTERNAL_ERROR) без внутренних подробностей.
+    Эти ошибки используют схему ErrorResponse.
 servers:
   - url: /
 security:
@@ -22,6 +26,8 @@ paths:
             schema:
               $ref: '#/components/schemas/RegisterRequest'
       responses:
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '201':
           description: Пользователь зарегистрирован
           content:
@@ -49,6 +55,8 @@ paths:
             schema:
               $ref: '#/components/schemas/LoginRequest'
       responses:
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '200':
           description: Вход выполнен
           headers:
@@ -124,6 +132,8 @@ paths:
             schema:
               $ref: '#/components/schemas/CreateTaskRequest'
       responses:
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '201':
           description: Задача создана
           content:
@@ -264,6 +274,8 @@ paths:
                   type: string
                   format: binary
       responses:
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '201':
           description: Все задачи созданы. Тело ответа отсутствует.
         '400':
@@ -330,6 +342,8 @@ paths:
             schema:
               $ref: '#/components/schemas/UpdateTaskRequest'
       responses:
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '204':
           description: Задача обновлена
         '400':
@@ -456,6 +470,8 @@ paths:
             schema:
               $ref: '#/components/schemas/AddTaskMemberRequest'
       responses:
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '201':
           description: Участник добавлен
         '400':
@@ -493,6 +509,8 @@ paths:
             schema:
               $ref: '#/components/schemas/UpdateTaskMemberRoleRequest'
       responses:
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '204':
           description: Роль изменена
         '400':
@@ -1038,6 +1056,12 @@ components:
             $ref: '#/components/schemas/ErrorResponse'
     Forbidden:
       description: Недостаточно прав для выполнения действия
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    UnsupportedMediaType:
+      description: Тип содержимого запроса не поддерживается
       content:
         application/json:
           schema:

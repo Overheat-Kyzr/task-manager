@@ -942,6 +942,7 @@ components:
           type: integer
           minimum: 0
           maximum: 10
+          description: Целое число от 0 до 10. JSON-числа с дробной частью или экспонентой не принимаются
           example: 5
         deadline:
           type: string
@@ -967,6 +968,7 @@ components:
           type: integer
           minimum: 0
           maximum: 10
+          description: Целое число от 0 до 10. JSON-числа с дробной частью или экспонентой не принимаются
           example: 4
         status:
           $ref: '#/components/schemas/TaskStatus'

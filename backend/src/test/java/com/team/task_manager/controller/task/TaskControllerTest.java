@@ -2,6 +2,13 @@ package com.team.task_manager.controller.task;
 
 import java.time.OffsetDateTime;
 
+import com.team.task_manager.config.JacksonConfig;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
+import tools.jackson.databind.json.JsonMapper;
+
 import com.team.task_manager.controller.error.GlobalExceptionHandler;
 import com.team.task_manager.controller.error.exception.task.TaskCompletionBlockedException;
 import com.team.task_manager.controller.task.entity.TaskMapper;
@@ -52,7 +59,13 @@ class TaskControllerTest {
         taskService = mock(TaskService.class);
         taskMemberService = mock(TaskMemberService.class);
         TaskController controller = new TaskController(taskService, taskMemberService, new TaskMapper(), mock(TaskImportReader.class));
+        JsonMapper[] mapper = new JsonMapper[1];
+        new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(JacksonAutoConfiguration.class))
+                .withUserConfiguration(JacksonConfig.class)
+                .run(context -> mapper[0] = context.getBean(JsonMapper.class));
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
+                .setMessageConverters(new JacksonJsonHttpMessageConverter(mapper[0]))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
                 .build();
@@ -347,5 +360,22 @@ class TaskControllerTest {
                 .andExpect(status().isNoContent());
 
         verify(taskMemberService).delete(20L, 30L, USER_ID);
+    }
+
+    @Test
+    void rejectsFloatingPointPriorityBeforeCallingService() throws Exception {
+        for (String priority : new String[]{"5.9", "0.5", "10.1", "5.0", "5e0"}) {
+            mockMvc.perform(post("/tasks")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"name\":\"Task\",\"priority\":" + priority + "}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"));
+            mockMvc.perform(patch("/tasks/20")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"priority\":" + priority + "}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"));
+        }
+        verifyNoInteractions(taskService, taskMemberService);
     }
 }

@@ -1,6 +1,7 @@
 package com.team.task_manager.controller.auth.entity.request;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 public record RegisterRequest(
@@ -9,7 +10,11 @@ public record RegisterRequest(
         String username,
 
         @NotBlank(message = "Пароль не должен быть пустым")
-        @Size(min = 8, max = 72, message = "Пароль должен содержать от 8 до 72 символов")
+        @Size(min = 8, max = 32, message = "Пароль должен содержать от 8 до 32 символов")
+        @Pattern(
+                regexp = "[\\x20-\\x7EА-Яа-яЁё]*",
+                message = "Допустимы только русские и английские буквы, цифры, пробелы и стандартные спецсимволы"
+        )
         String password
 ) {
 }

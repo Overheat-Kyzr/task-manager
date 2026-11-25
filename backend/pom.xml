@@ -100,6 +100,36 @@
 				<artifactId>spring-boot-maven-plugin</artifactId>
 			</plugin>
 			<plugin>
+				<groupId>org.liquibase</groupId>
+				<artifactId>liquibase-maven-plugin</artifactId>
+				<version>${liquibase.version}</version>
+				<dependencies>
+					<dependency>
+						<groupId>org.postgresql</groupId>
+						<artifactId>postgresql</artifactId>
+						<version>${postgresql.version}</version>
+					</dependency>
+				</dependencies>
+				<configuration>
+					<url>jdbc:postgresql://localhost:5432/task_manager</url>
+					<username>task_manager</username>
+					<password>task_manager</password>
+					<searchPath>${project.basedir}/src/main/resources</searchPath>
+					<changeLogFile>db/changelog/db.changelog-master.yaml</changeLogFile>
+					<includeArtifact>false</includeArtifact>
+					<includeTestOutputDirectory>false</includeTestOutputDirectory>
+				</configuration>
+				<executions>
+					<execution>
+						<id>migrate-before-jooq</id>
+						<phase>initialize</phase>
+						<goals>
+							<goal>update</goal>
+						</goals>
+					</execution>
+				</executions>
+			</plugin>
+			<plugin>
 				<groupId>org.jooq</groupId>
 				<artifactId>jooq-codegen-maven</artifactId>
 				<version>${jooq.version}</version>

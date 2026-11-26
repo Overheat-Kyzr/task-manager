@@ -5,6 +5,8 @@ info:
   description: |
     Базовый REST API менеджера задач.
     API поддерживает теги и совместную работу над задачами.
+    Неизвестный адрес возвращает 404 (NOT_FOUND).
+    Превышение допустимого размера загрузки возвращает 413 (FILE_TOO_LARGE).
     Неподдерживаемый HTTP-метод возвращает 405 (METHOD_NOT_ALLOWED) с заголовком Allow.
     Неподдерживаемый тип содержимого запроса возвращает 415 (UNSUPPORTED_MEDIA_TYPE).
     Неожиданная ошибка сервера возвращает 500 (INTERNAL_ERROR) без внутренних подробностей.
@@ -274,6 +276,16 @@ paths:
                   type: string
                   format: binary
       responses:
+        '413':
+          description: Превышен допустимый размер файла или multipart-запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                status: 413
+                error: FILE_TOO_LARGE
+                message: Размер загружаемого файла превышает допустимый
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '201':

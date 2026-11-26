@@ -1,7 +1,9 @@
 package com.team.task_manager.controller.error;
 
 import com.team.task_manager.controller.error.exception.task.TaskImportException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -284,6 +286,26 @@ public class GlobalExceptionHandler {
                         "UNSUPPORTED_MEDIA_TYPE",
                         "Тип содержимого запроса не поддерживается"
                 ));
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    public ErrorResponse handleNotFound(NoResourceFoundException exception) {
+        return new ErrorResponse(
+                HttpStatus.NOT_FOUND.value(),
+                "NOT_FOUND",
+                "Запрашиваемый ресурс не найден"
+        );
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    @ResponseStatus(HttpStatus.PAYLOAD_TOO_LARGE)
+    public ErrorResponse handleMaxUploadSize(MaxUploadSizeExceededException exception) {
+        return new ErrorResponse(
+                HttpStatus.PAYLOAD_TOO_LARGE.value(),
+                "FILE_TOO_LARGE",
+                "Размер загружаемого файла превышает допустимый"
+        );
     }
 
     @ExceptionHandler(Exception.class)

@@ -29,26 +29,32 @@ public class QuickSorter<T> implements Sorter<T> {
 
     private void quickSort(List<T> list, int left, int right, Comparator<T> comparator) {
         while (left < right) {
-            
-            int pivotIndex = ThreadLocalRandom.current().nextInt(left, right + 1);
-            swap(list, pivotIndex, right);
-            T pivot = list.get(right);
+            T pivot = list.get(ThreadLocalRandom.current().nextInt(left, right + 1));
+            int less = left;
+            int current = left;
+            int greater = right;
 
-            int store = left;
-            for (int i = left; i < right; i ++) {
-                if (comparator.compare(list.get(i), pivot) < 0) {
-                    swap(list, i, store);
-                    store ++;  
+            // Элементы, равные опорному, повторно не сортируются
+            while (current <= greater) {
+                int comparison = comparator.compare(list.get(current), pivot);
+                if (comparison < 0) {
+                    swap(list, current, less);
+                    current++;
+                    less++;
+                } else if (comparison > 0) {
+                    swap(list, current, greater);
+                    greater--;
+                } else {
+                    current++;
                 }
             }
-            swap(list, store, right);
 
-            if (store - left < right - store) {
-                quickSort(list, left, store - 1, comparator);
-                left = store + 1;
+            if (less - left < right - greater) {
+                quickSort(list, left, less - 1, comparator);
+                left = greater + 1;
             } else {
-                quickSort(list, store + 1, right, comparator);
-                right = store - 1;
+                quickSort(list, greater + 1, right, comparator);
+                right = less - 1;
             }
         }
     }

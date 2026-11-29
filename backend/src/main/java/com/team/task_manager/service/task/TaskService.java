@@ -313,27 +313,24 @@ public class TaskService {
             }
         }
 
-        List<TaskDto> availableTasks = new ArrayList<>();
+        Comparator<TaskDto> bstComparator = Comparator
+            .comparing(TaskDto::priority, Comparator.nullsFirst(Comparator.naturalOrder()))
+            .thenComparing(TaskDto::deadline, Comparator.nullsFirst(Comparator.reverseOrder()))
+            .thenComparing(TaskDto::id, Comparator.nullsFirst(Comparator.reverseOrder()));
+
+
+        BinarySearchTree<TaskDto> availableTasks = new BinarySearchTree<>(bstComparator);
         List<TaskDto> recommendedOrder = new ArrayList<>();
 
         for (TaskDto task : activeTasks) {
             if (blockedTasks.contains(task.id())) continue;
             if (inDegree.get(task.id()) == 0) {
-                availableTasks.add(task);
+                availableTasks.insert(task);
             }
         }
 
-        while (!availableTasks.isEmpty()) {
-            List<TaskDto> sortedAvailable = taskSorter.sort(
-                    availableTasks, 
-                    SortAlgorithm.QUICK, 
-                    TaskSortField.PRIORITY, 
-                    SortDirection.DESC
-            );
-            
-            TaskDto current = sortedAvailable.get(0);
-
-            availableTasks.remove(current);
+        while (!availableTasks.isEmpty()) {            
+            TaskDto current = availableTasks.removeMax();
             recommendedOrder.add(current);
 
             if (adjList.containsKey(current.id())) {
@@ -344,7 +341,7 @@ public class TaskService {
                     inDegree.put(dependentTask.id(), newDegree);
 
                     if (newDegree == 0) {
-                        availableTasks.add(dependentTask);
+                        availableTasks.insert(dependentTask);
                     }
                 }
             }

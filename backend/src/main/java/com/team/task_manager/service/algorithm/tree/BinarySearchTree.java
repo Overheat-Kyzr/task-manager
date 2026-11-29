@@ -3,7 +3,6 @@ package com.team.task_manager.service.algorithm.tree;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.concurrent.ThreadLocalRandom;
 
 public class BinarySearchTree<T> {
 
@@ -13,7 +12,7 @@ public class BinarySearchTree<T> {
 		Node<T> left;
 		int height;
 
-		 Node(T data) {
+		Node(T data) {
 			this.data = data;
 			this.height = 1;
 		}
@@ -24,6 +23,10 @@ public class BinarySearchTree<T> {
 
 	public BinarySearchTree(Comparator<T> comparator) {
 		this.comparator = comparator;
+	}
+
+	public boolean isEmpty() {
+		return root == null;
 	}
 
 	private int height(Node<T> node) {
@@ -113,6 +116,25 @@ public class BinarySearchTree<T> {
 		return b;
 	}
 
+	private Node<T> rebalance(Node<T> node) {
+    	updateHeight(node);
+    	int balance = getBalance(node);
+
+    	if (balance > 1) {
+    	    if (getBalance(node.left) < 0) {
+    	        node.left = leftRotate(node.left);
+    	    }
+    	    return rightRotate(node);
+    	}
+    	if (balance < -1) {
+    	    if (getBalance(node.right) > 0) {
+    	        node.right = rightRotate(node.right);
+    	    }
+    	    return leftRotate(node);
+    	}
+    	return node;
+	}
+
 	private Node<T> leftRotate(Node<T> a) {
 		Node<T> b = a.right;
 		Node<T> bL = b.left;
@@ -124,5 +146,33 @@ public class BinarySearchTree<T> {
 		updateHeight(b);
 
 		return b;
+	}
+
+	public T getMax() {
+		if (root == null) return null;
+		Node<T> node = root;
+
+		while (node.right != null) {
+			node = node.right;
+		}
+
+		return node.data;
+	}
+
+	public T removeMax() {
+		if (root == null) return null;
+		T maxValue = getMax();
+		root = removeMax(root);
+
+		return maxValue;
+	}
+
+	private Node<T> removeMax(Node<T> node) {
+		if (node == null) return null;
+		if (node.right == null) {
+    		return node.left;
+    	}
+    	node.right = removeMax(node.right);
+    	return rebalance(node);
 	}
 }

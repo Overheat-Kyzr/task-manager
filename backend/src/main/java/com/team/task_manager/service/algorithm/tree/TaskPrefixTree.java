@@ -11,7 +11,7 @@ import java.util.LinkedHashMap;
 public class TaskPrefixTree {
     private static class Node {
         boolean isEndOfWord = false;
-        List<TaskDto> tasks = new ArrayList<>();
+        Map<Long, TaskDto> tasks = new LinkedHashMap<>();
 
         Map<Character, Node> children = new HashMap<>();
     }
@@ -38,9 +38,7 @@ public class TaskPrefixTree {
             }
     
             current.isEndOfWord = true;
-            if (!current.tasks.contains(task)) {
-                current.tasks.add(task);
-            }
+            current.tasks.putIfAbsent(task.id(), task);
         }
     }
 
@@ -91,7 +89,7 @@ public class TaskPrefixTree {
         if (node == null) return;
 
         if (node.isEndOfWord) {
-            for (TaskDto task : node.tasks) {
+            for (TaskDto task : node.tasks.values()) {
                 result.putIfAbsent(task.id(), task);
             }
         }

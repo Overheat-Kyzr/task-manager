@@ -41,10 +41,22 @@ class TaskPrefixTreeTest {
     // Проверяет отсутствие повторов задачи в результатах поиска
     @Test
     void returnsTaskOnlyOnce() {
-        TaskDto task = task(1L, "Отчёт отчётный");
+        TaskDto task = task(1L, "Отчёт отчёт отчётный");
+        tree.insert(task);
         tree.insert(task);
 
         assertEquals(List.of(task), tree.search("отч"));
+    }
+
+    // Проверяет сохранение разных задач с одинаковым названием
+    @Test
+    void returnsDifferentTasksWithSameName() {
+        TaskDto first = task(1L, "Подготовить отчёт");
+        TaskDto second = task(2L, "Подготовить отчёт");
+        tree.insert(first);
+        tree.insert(second);
+
+        assertEquals(List.of(first, second), tree.search("отч"));
     }
 
     // Проверяет пустой результат при отсутствии совпадений

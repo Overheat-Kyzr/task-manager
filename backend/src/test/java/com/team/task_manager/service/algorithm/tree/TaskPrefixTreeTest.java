@@ -1,12 +1,11 @@
 package com.team.task_manager.service.algorithm.tree;
 
-import java.util.List;
+import static org.junit.jupiter.api.Assertions.*;
 
 import com.team.task_manager.jooq.generated.enums.TaskStatus;
 import com.team.task_manager.repository.task.entity.TaskDto;
+import java.util.List;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class TaskPrefixTreeTest {
     private final TaskPrefixTree tree = new TaskPrefixTree();
@@ -77,6 +76,16 @@ class TaskPrefixTreeTest {
     }
 
     private static TaskDto task(Long id, String name) {
-        return new TaskDto(id, 10L, name, "", 5, TaskStatus.planned, null, null, null);
+        return new TaskDto(
+                id,
+                10L,
+                name,
+                "",
+                5,
+                TaskStatus.planned,
+                null,
+                null,
+                null
+        );
     }
 }

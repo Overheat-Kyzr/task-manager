@@ -26,38 +26,42 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-        return http
-                .csrf(AbstractHttpConfigurer::disable)
-                .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers(HttpMethod.POST, "/auth/register", "/auth/login").permitAll()
-                        .requestMatchers("/error").permitAll()
-                        .anyRequest().authenticated()
+        return http.csrf(AbstractHttpConfigurer::disable)
+                .authorizeHttpRequests(
+                        authorize -> authorize
+                                .requestMatchers(HttpMethod.POST, "/auth/register", "/auth/login")
+                                .permitAll()
+                                .requestMatchers("/error")
+                                .permitAll()
+                                .anyRequest()
+                                .authenticated()
                 )
-                .exceptionHandling(exceptions -> exceptions
-                        .authenticationEntryPoint((request, response, exception) -> {
-                            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-                            objectMapper.writeValue(
-                                    response.getOutputStream(),
-                                    new ErrorResponse(
-                                            HttpServletResponse.SC_UNAUTHORIZED,
-                                            "UNAUTHORIZED",
-                                            "Требуется аутентификация"
-                                    )
-                            );
-                        })
-                        .accessDeniedHandler((request, response, exception) -> {
-                            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-                            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-                            objectMapper.writeValue(
-                                    response.getOutputStream(),
-                                    new ErrorResponse(
-                                            HttpServletResponse.SC_FORBIDDEN,
-                                            "ACCESS_DENIED",
-                                            "Недостаточно прав для выполнения действия"
-                                    )
-                            );
-                        })
+                .exceptionHandling(
+                        exceptions -> exceptions
+                                .authenticationEntryPoint((request, response, exception) -> {
+                                    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                                    response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                                    objectMapper.writeValue(
+                                            response.getOutputStream(),
+                                            new ErrorResponse(
+                                                    HttpServletResponse.SC_UNAUTHORIZED,
+                                                    "UNAUTHORIZED",
+                                                    "Требуется аутентификация"
+                                            )
+                                    );
+                                })
+                                .accessDeniedHandler((request, response, exception) -> {
+                                    response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                                    response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                                    objectMapper.writeValue(
+                                            response.getOutputStream(),
+                                            new ErrorResponse(
+                                                    HttpServletResponse.SC_FORBIDDEN,
+                                                    "ACCESS_DENIED",
+                                                    "Недостаточно прав для выполнения действия"
+                                            )
+                                    );
+                                })
                 )
                 .build();
     }
@@ -68,7 +72,9 @@ public class SecurityConfig {
     }
 
     @Bean
-    public AuthenticationManager authenticationManager(AuthenticationProvider authenticationProvider) {
+    public AuthenticationManager authenticationManager(
+            AuthenticationProvider authenticationProvider
+    ) {
         return new ProviderManager(authenticationProvider);
     }
 

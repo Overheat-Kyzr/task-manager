@@ -1,10 +1,9 @@
 package com.team.task_manager.repository.task.member;
 
-import java.util.List;
-import java.util.Optional;
-
 import com.team.task_manager.jooq.generated.enums.TaskMemberRole;
 import com.team.task_manager.repository.task.entity.TaskMemberDto;
+import java.util.List;
+import java.util.Optional;
 
 public interface TaskMemberRepository {
     Optional<TaskMemberRole> findRole(Long taskId, Long userId);

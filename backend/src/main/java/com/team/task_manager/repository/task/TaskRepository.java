@@ -1,10 +1,9 @@
 package com.team.task_manager.repository.task;
 
-import java.util.List;
-import java.util.Optional;
-
 import com.team.task_manager.repository.task.entity.TaskDto;
 import com.team.task_manager.repository.task.entity.TaskUpdateDto;
+import java.util.List;
+import java.util.Optional;
 
 public interface TaskRepository {
     List<TaskDto> findAllByUserId(Long userId);

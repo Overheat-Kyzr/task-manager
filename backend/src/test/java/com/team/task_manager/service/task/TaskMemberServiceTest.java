@@ -1,7 +1,12 @@
 package com.team.task_manager.service.task;
 
-import java.util.List;
-import java.util.Optional;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.team.task_manager.controller.error.exception.task.InvalidTaskMemberRoleException;
 import com.team.task_manager.controller.error.exception.task.TaskAccessDeniedException;
@@ -15,16 +20,10 @@ import com.team.task_manager.repository.task.entity.TaskMemberDto;
 import com.team.task_manager.repository.task.member.TaskMemberRepository;
 import com.team.task_manager.repository.user.UserRepository;
 import com.team.task_manager.repository.user.entity.UserDto;
+import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 class TaskMemberServiceTest {
     private static final Long TASK_ID = 20L;
@@ -41,7 +40,11 @@ class TaskMemberServiceTest {
         taskRepository = mock(TaskRepository.class);
         taskMemberRepository = mock(TaskMemberRepository.class);
         userRepository = mock(UserRepository.class);
-        service = new TaskMemberService(taskRepository, taskMemberRepository, userRepository);
+        service = new TaskMemberService(
+                taskRepository,
+                taskMemberRepository,
+                userRepository
+        );
         when(taskRepository.findById(TASK_ID)).thenReturn(Optional.of(task()));
     }
 
@@ -49,7 +52,12 @@ class TaskMemberServiceTest {
     @Test
     void returnsMembersToTaskParticipant() {
         List<TaskMemberDto> members = List.of(
-                new TaskMemberDto(TASK_ID, OWNER_ID, "egor", TaskMemberRole.owner)
+                new TaskMemberDto(
+                        TASK_ID,
+                        OWNER_ID,
+                        "egor",
+                        TaskMemberRole.owner
+                )
         );
         when(taskMemberRepository.findRole(TASK_ID, MEMBER_ID))
                 .thenReturn(Optional.of(TaskMemberRole.viewer));
@@ -68,7 +76,12 @@ class TaskMemberServiceTest {
     @Test
     void ownerAddsEditorByUserId() {
         allowOwner();
-        UserDto member = new UserDto(MEMBER_ID, "stepa", "hash", null);
+        UserDto member = new UserDto(
+                MEMBER_ID,
+                "stepa",
+                "hash",
+                null
+        );
         when(userRepository.findById(MEMBER_ID)).thenReturn(Optional.of(member));
 
         service.add(TASK_ID, MEMBER_ID, TaskMemberRole.editor, OWNER_ID);
@@ -91,7 +104,12 @@ class TaskMemberServiceTest {
     @Test
     void rejectsDuplicateMember() {
         allowOwner();
-        UserDto member = new UserDto(MEMBER_ID, "stepa", "hash", null);
+        UserDto member = new UserDto(
+                MEMBER_ID,
+                "stepa",
+                "hash",
+                null
+        );
         when(userRepository.findById(MEMBER_ID)).thenReturn(Optional.of(member));
         when(taskMemberRepository.findRole(TASK_ID, MEMBER_ID))
                 .thenReturn(Optional.of(TaskMemberRole.viewer));
@@ -121,8 +139,7 @@ class TaskMemberServiceTest {
                 .thenReturn(Optional.of(TaskMemberRole.editor));
 
         assertThrows(
-                TaskAccessDeniedException.class,
-                () -> service.delete(TASK_ID, MEMBER_ID, OWNER_ID)
+                TaskAccessDeniedException.class, () -> service.delete(TASK_ID, MEMBER_ID, OWNER_ID)
         );
     }
 
@@ -202,7 +219,9 @@ class TaskMemberServiceTest {
         when(taskMemberRepository.findRole(TASK_ID, MEMBER_ID))
                 .thenReturn(Optional.of(TaskMemberRole.viewer));
 
-        assertThrows(TaskAccessDeniedException.class, () -> service.requireEditor(TASK_ID, MEMBER_ID));
+        assertThrows(
+                TaskAccessDeniedException.class, () -> service.requireEditor(TASK_ID, MEMBER_ID)
+        );
     }
 
     // Проверяет право редактора изменять задачу
@@ -228,6 +247,16 @@ class TaskMemberServiceTest {
     }
 
     private static TaskDto task() {
-        return new TaskDto(TASK_ID, OWNER_ID, "Task", "Description", 1, null, null, null, null);
+        return new TaskDto(
+                TASK_ID,
+                OWNER_ID,
+                "Task",
+                "Description",
+                1,
+                null,
+                null,
+                null,
+                null
+        );
     }
 }

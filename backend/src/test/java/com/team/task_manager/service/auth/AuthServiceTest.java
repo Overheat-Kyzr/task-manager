@@ -1,32 +1,44 @@
 package com.team.task_manager.service.auth;
 
-import java.util.Optional;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 import com.team.task_manager.controller.error.exception.auth.UsernameAlreadyExistsException;
 import com.team.task_manager.repository.user.UserRepository;
 import com.team.task_manager.repository.user.entity.UserDto;
 import com.team.task_manager.service.security.auth.AuthService;
 import com.team.task_manager.service.security.auth.entity.CredentialsDto;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
-
 class AuthServiceTest {
     private final UserRepository repository = mock(UserRepository.class);
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
-    private final AuthService service = new AuthService(repository, encoder);
+    private final AuthService service = new AuthService(
+            repository,
+            encoder
+    );
 
     // Проверяет регистрацию с хешем вместо открытого пароля
     @Test
     void registersUserWithHashedPassword() {
-        UserDto savedUser = new UserDto(1L, "egor", "hash", null);
+        UserDto savedUser = new UserDto(
+                1L,
+                "egor",
+                "hash",
+                null
+        );
         when(repository.create(eq("egor"), anyString())).thenReturn(savedUser);
 
-        UserDto result = service.register(new CredentialsDto("egor", "password123"));
+        UserDto result = service.register(
+                new CredentialsDto(
+                        "egor",
+                        "password123"
+                )
+        );
 
         ArgumentCaptor<String> passwordHash = ArgumentCaptor.forClass(String.class);
         verify(repository).create(eq("egor"), passwordHash.capture());
@@ -38,11 +50,26 @@ class AuthServiceTest {
     // Проверяет запрет регистрации занятого имени пользователя
     @Test
     void rejectsDuplicateUsername() {
-        when(repository.findByUsername("egor"))
-                .thenReturn(Optional.of(new UserDto(1L, "egor", "hash", null)));
+        when(repository.findByUsername("egor")).thenReturn(
+                Optional.of(
+                        new UserDto(
+                                1L,
+                                "egor",
+                                "hash",
+                                null
+                        )
+                )
+        );
 
-        assertThrows(UsernameAlreadyExistsException.class,
-                () -> service.register(new CredentialsDto("egor", "password123")));
+        assertThrows(
+                UsernameAlreadyExistsException.class,
+                () -> service.register(
+                        new CredentialsDto(
+                                "egor",
+                                "password123"
+                        )
+                )
+        );
         verify(repository, never()).create(anyString(), anyString());
     }
 }

@@ -1,14 +1,13 @@
 package com.team.task_manager.service.algorithm.sort;
 
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
+import static org.junit.jupiter.api.Assertions.*;
 
 import com.team.task_manager.controller.error.exception.sort.EmptyTaskListException;
 import com.team.task_manager.controller.error.exception.sort.NullComparatorException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class MergeSorterTest {
     private final MergeSorter<Integer> sorter = new MergeSorter<>();
@@ -30,7 +29,9 @@ class MergeSorterTest {
     // Проверяет сохранение повторяющихся значений
     @Test
     void keepsRepeatedNumbers() {
-        assertEquals(List.of(1, 2, 2, 3), sorter.sort(List.of(2, 3, 2, 1), Comparator.naturalOrder()));
+        assertEquals(
+                List.of(1, 2, 2, 3), sorter.sort(List.of(2, 3, 2, 1), Comparator.naturalOrder())
+        );
     }
 
     // Проверяет сортировку одинаковых чисел
@@ -64,7 +65,9 @@ class MergeSorterTest {
     // Проверяет исключение при null вместо списка
     @Test
     void rejectsNullList() {
-        assertThrows(EmptyTaskListException.class, () -> sorter.sort(null, Comparator.naturalOrder()));
+        assertThrows(
+                EmptyTaskListException.class, () -> sorter.sort(null, Comparator.naturalOrder())
+        );
     }
 
     // Проверяет исключение при null вместо компаратора

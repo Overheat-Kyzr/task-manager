@@ -1,13 +1,11 @@
 package com.team.task_manager.service.statistics;
 
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-
 import com.team.task_manager.repository.task.entity.TaskDto;
 import com.team.task_manager.service.statistics.entity.TaskStatisticsDto;
 import com.team.task_manager.service.task.TaskService;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,10 +33,8 @@ public class StatisticsService {
                 case started -> started++;
                 case completed -> completed++;
             }
-            priorityDistribution.put(
-                    task.priority(),
-                    priorityDistribution.get(task.priority()) + 1
-            );
+            priorityDistribution
+                    .put(task.priority(), priorityDistribution.get(task.priority()) + 1);
         }
 
         return new TaskStatisticsDto(

@@ -1,33 +1,32 @@
 package com.team.task_manager.controller.task;
 
-import java.util.List;
-
-import com.team.task_manager.controller.error.GlobalExceptionHandler;
-import com.team.task_manager.controller.task.entity.TaskMapper;
-import com.team.task_manager.jooq.generated.enums.TaskStatus;
-import com.team.task_manager.service.security.entity.AuthenticatedUser;
-import com.team.task_manager.service.task.TaskService;
-import com.team.task_manager.service.task.TaskMemberService;
-import jakarta.validation.Validation;
-import jakarta.validation.ValidatorFactory;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import tools.jackson.databind.json.JsonMapper;
-
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import com.team.task_manager.controller.error.GlobalExceptionHandler;
+import com.team.task_manager.controller.task.entity.TaskMapper;
+import com.team.task_manager.jooq.generated.enums.TaskStatus;
+import com.team.task_manager.service.security.entity.AuthenticatedUser;
+import com.team.task_manager.service.task.TaskMemberService;
+import com.team.task_manager.service.task.TaskService;
+import jakarta.validation.Validation;
+import jakarta.validation.ValidatorFactory;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import tools.jackson.databind.json.JsonMapper;
 
 class TaskImportControllerTest {
     private final TaskService taskService = mock(TaskService.class);
@@ -37,12 +36,32 @@ class TaskImportControllerTest {
     @BeforeEach
     void setUp() {
         factory = Validation.buildDefaultValidatorFactory();
-        var reader = new TaskImportReader(JsonMapper.builder().findAndAddModules().build(), factory.getValidator());
-        mvc = MockMvcBuilders.standaloneSetup(new TaskController(taskService, mock(TaskMemberService.class), new TaskMapper(), reader))
+        var reader = new TaskImportReader(
+                JsonMapper.builder()
+                        .findAndAddModules()
+                        .build(),
+                factory.getValidator()
+        );
+        mvc = MockMvcBuilders.standaloneSetup(
+                new TaskController(
+                        taskService,
+                        mock(TaskMemberService.class),
+                        new TaskMapper(),
+                        reader
+                )
+        )
                 .setControllerAdvice(new GlobalExceptionHandler())
-                .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver()).build();
-        SecurityContextHolder.getContext().setAuthentication(
-                UsernamePasswordAuthenticationToken.authenticated(new AuthenticatedUser(10L, "egor"), null, List.of()));
+                .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
+                .build();
+        SecurityContextHolder.getContext()
+                .setAuthentication(
+                        UsernamePasswordAuthenticationToken.authenticated(
+                                new AuthenticatedUser(
+                                        10L,
+                                        "egor"
+                                ), null, List.of()
+                        )
+                );
     }
 
     @AfterEach
@@ -54,13 +73,26 @@ class TaskImportControllerTest {
     // Проверяет ответ 201 без тела при импорте JSON и CSV
     @Test
     void returnsCreatedWithoutBodyForBothFormats() throws Exception {
-        mvc.perform(multipart("/tasks/import").file(file("tasks.json", "[{\"name\":\"A\",\"priority\":1}]")))
-                .andExpect(status().isCreated()).andExpect(content().string(""));
-        mvc.perform(multipart("/tasks/import").file(file("tasks.csv", "name,description,priority,deadline\nA,,1,")))
-                .andExpect(status().isCreated()).andExpect(content().string(""));
-        verify(taskService, times(2)).createAll(argThat(tasks -> tasks.size() == 1
-                && tasks.getFirst().status() == TaskStatus.planned
-                && tasks.getFirst().description().equals("")), eq(10L));
+        mvc.perform(
+                multipart("/tasks/import")
+                        .file(file("tasks.json", "[{\"name\":\"A\",\"priority\":1}]"))
+        )
+                .andExpect(status().isCreated())
+                .andExpect(content().string(""));
+        mvc.perform(
+                multipart("/tasks/import")
+                        .file(file("tasks.csv", "name,description,priority,deadline\nA,,1,"))
+        )
+                .andExpect(status().isCreated())
+                .andExpect(content().string(""));
+        verify(taskService, times(2)).createAll(
+                argThat(
+                        tasks -> tasks.size() == 1 && tasks.getFirst()
+                                .status() == TaskStatus.planned && tasks.getFirst()
+                                        .description()
+                                        .equals("")
+                ), eq(10L)
+        );
     }
 
     // Проверяет отказ от всего импорта при ошибке в одной задаче
@@ -72,7 +104,10 @@ class TaskImportControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("IMPORT_VALIDATION_ERROR"))
                 .andExpect(jsonPath("$.message").value(containsString("JSON[1]")))
-                .andExpect(jsonPath("$.message").value(containsString("name: Название не должно быть пустым")))
+                .andExpect(
+                        jsonPath("$.message")
+                                .value(containsString("name: Название не должно быть пустым"))
+                )
                 .andExpect(jsonPath("$.items").doesNotExist());
         verifyNoInteractions(taskService);
     }
@@ -80,8 +115,11 @@ class TaskImportControllerTest {
     // Проверяет номер ошибочной строки CSV и отсутствие сохранения
     @Test
     void reportsCsvLineAndDoesNotSaveTasks() throws Exception {
-        mvc.perform(multipart("/tasks/import").file(file("tasks.csv",
-                        "name,description,priority,deadline\nA,,1,\nB,,invalid,")))
+        mvc.perform(
+                multipart("/tasks/import").file(
+                        file("tasks.csv", "name,description,priority,deadline\nA,,1,\nB,,invalid,")
+                )
+        )
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value(containsString("CSV, строка 3")))
                 .andExpect(jsonPath("$.message").value(containsString("priority:")))
@@ -111,13 +149,19 @@ class TaskImportControllerTest {
     // Проверяет отказ при отсутствии файла или пустом файле
     @Test
     void rejectsMissingAndEmptyFiles() throws Exception {
-        mvc.perform(multipart("/tasks/import")).andExpect(status().isBadRequest());
+        mvc.perform(multipart("/tasks/import"))
+                .andExpect(status().isBadRequest());
         mvc.perform(multipart("/tasks/import").file(file("tasks.json", "")))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(taskService);
     }
+
     private static MockMultipartFile file(String filename, String content) {
-        return new MockMultipartFile("file", filename, "application/octet-stream",
-                content.getBytes(StandardCharsets.UTF_8));
+        return new MockMultipartFile(
+                "file",
+                filename,
+                "application/octet-stream",
+                content.getBytes(StandardCharsets.UTF_8)
+        );
     }
 }

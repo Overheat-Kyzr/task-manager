@@ -22,9 +22,7 @@ public class AuthService {
                     throw new UsernameAlreadyExistsException(credentials.username());
                 });
 
-        return userRepository.create(
-                credentials.username(),
-                passwordEncoder.encode(credentials.password())
-        );
+        return userRepository
+                .create(credentials.username(), passwordEncoder.encode(credentials.password()));
     }
 }

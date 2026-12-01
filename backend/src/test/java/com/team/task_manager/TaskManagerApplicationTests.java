@@ -6,9 +6,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 @SpringBootTest
 class TaskManagerApplicationTests {
 
-	// Проверяет запуск Spring-контекста
-	@Test
-	void contextLoads() {
-	}
-
+    // Проверяет запуск Spring-контекста
+    @Test
+    void contextLoads() {
+    }
 }

@@ -1,9 +1,13 @@
 package com.team.task_manager.repository.task.member;
 
-import java.util.List;
+import static com.team.task_manager.jooq.generated.Tables.TASK_MEMBERS;
+import static com.team.task_manager.jooq.generated.Tables.USERS;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.team.task_manager.jooq.generated.enums.TaskMemberRole;
 import com.team.task_manager.repository.task.entity.TaskMemberDto;
+import java.util.List;
 import org.jooq.DSLContext;
 import org.jooq.SQLDialect;
 import org.jooq.impl.DSL;
@@ -12,11 +16,6 @@ import org.jooq.tools.jdbc.MockDataProvider;
 import org.jooq.tools.jdbc.MockResult;
 import org.junit.jupiter.api.Test;
 
-import static com.team.task_manager.jooq.generated.Tables.TASK_MEMBERS;
-import static com.team.task_manager.jooq.generated.Tables.USERS;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
 class JooqTaskMemberRepositoryTest {
 
     // Проверяет получение участников с именами и ролями
@@ -24,27 +23,30 @@ class JooqTaskMemberRepositoryTest {
     void returnsTaskMembersWithUsernamesAndRoles() {
         DSLContext resultDsl = DSL.using(SQLDialect.POSTGRES);
         var result = resultDsl.newResult(
-                TASK_MEMBERS.TASK_ID,
-                TASK_MEMBERS.USER_ID,
-                USERS.USERNAME,
-                TASK_MEMBERS.ROLE
+                TASK_MEMBERS.TASK_ID, TASK_MEMBERS.USER_ID, USERS.USERNAME, TASK_MEMBERS.ROLE
         );
         var owner = resultDsl.newRecord(
-                TASK_MEMBERS.TASK_ID,
-                TASK_MEMBERS.USER_ID,
-                USERS.USERNAME,
-                TASK_MEMBERS.ROLE
+                TASK_MEMBERS.TASK_ID, TASK_MEMBERS.USER_ID, USERS.USERNAME, TASK_MEMBERS.ROLE
         );
         owner.values(20L, 10L, "egor", TaskMemberRole.owner);
         result.add(owner);
 
         JooqTaskMemberRepository repository = repository(
-                context -> new MockResult[]{new MockResult(1, result)}
+                context -> new MockResult[]{new MockResult(
+                        1,
+                        result
+                )}
         );
 
         assertEquals(
-                List.of(new TaskMemberDto(20L, 10L, "egor", TaskMemberRole.owner)),
-                repository.findAll(20L)
+                List.of(
+                        new TaskMemberDto(
+                                20L,
+                                10L,
+                                "egor",
+                                TaskMemberRole.owner
+                        )
+                ), repository.findAll(20L)
         );
     }
 
@@ -52,7 +54,10 @@ class JooqTaskMemberRepositoryTest {
     @Test
     void addsMemberWithRequestedRole() {
         JooqTaskMemberRepository repository = repository(context -> {
-            assertTrue(context.sql().contains("\"task_members\""));
+            assertTrue(
+                    context.sql()
+                            .contains("\"task_members\"")
+            );
             assertEquals("20", String.valueOf(context.bindings()[0]));
             assertEquals("30", String.valueOf(context.bindings()[1]));
             assertEquals("editor", String.valueOf(context.bindings()[2]));
@@ -60,7 +65,6 @@ class JooqTaskMemberRepositoryTest {
         });
 
         repository.add(20L, 30L, TaskMemberRole.editor);
-
     }
 
     // Проверяет результат изменения роли и удаления участника
@@ -79,5 +83,4 @@ class JooqTaskMemberRepositoryTest {
                 DSL.using(new MockConnection(provider), SQLDialect.POSTGRES)
         );
     }
-
 }

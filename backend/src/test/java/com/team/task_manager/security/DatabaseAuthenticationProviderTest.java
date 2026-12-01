@@ -1,28 +1,35 @@
 package com.team.task_manager.security;
 
-import java.util.Optional;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 import com.team.task_manager.repository.user.UserRepository;
 import com.team.task_manager.repository.user.entity.UserDto;
 import com.team.task_manager.service.security.DatabaseAuthenticationProvider;
 import com.team.task_manager.service.security.entity.AuthenticatedUser;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
-
 class DatabaseAuthenticationProviderTest {
     private final UserRepository repository = mock(UserRepository.class);
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
-    private final DatabaseAuthenticationProvider provider = new DatabaseAuthenticationProvider(repository, encoder);
+    private final DatabaseAuthenticationProvider provider = new DatabaseAuthenticationProvider(
+            repository,
+            encoder
+    );
 
     @BeforeEach
     void setUp() {
-        UserDto user = new UserDto(1L, "egor", encoder.encode("password123"), null);
+        UserDto user = new UserDto(
+                1L,
+                "egor",
+                encoder.encode("password123"),
+                null
+        );
         when(repository.findByUsername("egor")).thenReturn(Optional.of(user));
     }
 

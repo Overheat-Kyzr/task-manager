@@ -1,9 +1,8 @@
 package com.team.task_manager.service.task.entity.filter;
 
-import java.time.OffsetDateTime;
-
 import com.team.task_manager.controller.error.exception.task.InvalidTaskFilterException;
 import com.team.task_manager.jooq.generated.enums.TaskStatus;
+import java.time.OffsetDateTime;
 
 public record TaskFilterCriteria(
         TaskStatus status,
@@ -17,7 +16,9 @@ public record TaskFilterCriteria(
         }
 
         if (deadlineFrom != null && deadlineTo != null && deadlineFrom.isAfter(deadlineTo)) {
-            throw new InvalidTaskFilterException("The start date cannot be later than the end date");
+            throw new InvalidTaskFilterException(
+                    "The start date cannot be later than the end date"
+            );
         }
     }
 }

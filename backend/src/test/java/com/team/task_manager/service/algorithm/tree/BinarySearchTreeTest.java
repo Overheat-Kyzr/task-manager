@@ -1,14 +1,15 @@
 package com.team.task_manager.service.algorithm.tree;
 
-import java.util.Comparator;
-import java.util.List;
-
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.Comparator;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
 class BinarySearchTreeTest {
-    private final BinarySearchTree<Integer> tree = new BinarySearchTree<>(Comparator.<Integer>naturalOrder());
+    private final BinarySearchTree<Integer> tree = new BinarySearchTree<>(
+            Comparator.<Integer>naturalOrder()
+    );
 
     // Проверяет пустое состояние нового дерева
     @Test
@@ -81,7 +82,9 @@ class BinarySearchTreeTest {
     // Проверяет порядок значений согласно переданному компаратору
     @Test
     void usesProvidedComparator() {
-        BinarySearchTree<Integer> reversed = new BinarySearchTree<>(Comparator.<Integer>reverseOrder());
+        BinarySearchTree<Integer> reversed = new BinarySearchTree<>(
+                Comparator.<Integer>reverseOrder()
+        );
         reversed.insert(1);
         reversed.insert(2);
         reversed.insert(3);

@@ -1,10 +1,9 @@
 package com.team.task_manager.controller.task.entity.response;
 
+import com.team.task_manager.controller.tag.entity.response.TagResponse;
+import com.team.task_manager.controller.task.entity.TaskApiStatus;
 import java.time.OffsetDateTime;
 import java.util.List;
-
-import com.team.task_manager.controller.task.entity.TaskApiStatus;
-import com.team.task_manager.controller.tag.entity.response.TagResponse;
 
 public record TaskListItemResponse(
         Long id,

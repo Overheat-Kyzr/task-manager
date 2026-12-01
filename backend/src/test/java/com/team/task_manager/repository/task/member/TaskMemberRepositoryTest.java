@@ -1,7 +1,6 @@
 package com.team.task_manager.repository.task.member;
 
-import java.util.List;
-import java.util.UUID;
+import static org.junit.jupiter.api.Assertions.*;
 
 import com.team.task_manager.jooq.generated.enums.TaskMemberRole;
 import com.team.task_manager.jooq.generated.enums.TaskStatus;
@@ -10,13 +9,13 @@ import com.team.task_manager.repository.task.entity.TaskDto;
 import com.team.task_manager.repository.task.entity.TaskMemberDto;
 import com.team.task_manager.repository.user.UserRepository;
 import com.team.task_manager.repository.user.entity.UserDto;
+import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
 @Transactional
@@ -43,9 +42,20 @@ class TaskMemberRepositoryTest {
     void addsAndFindsMember() {
         repository.add(task.id(), user.id(), TaskMemberRole.editor);
 
-        assertEquals(TaskMemberRole.editor, repository.findRole(task.id(), user.id()).orElseThrow());
-        assertEquals(List.of(new TaskMemberDto(task.id(), user.id(), user.username(), TaskMemberRole.editor)),
-                repository.findAll(task.id()));
+        assertEquals(
+                TaskMemberRole.editor, repository.findRole(task.id(), user.id())
+                        .orElseThrow()
+        );
+        assertEquals(
+                List.of(
+                        new TaskMemberDto(
+                                task.id(),
+                                user.id(),
+                                user.username(),
+                                TaskMemberRole.editor
+                        )
+                ), repository.findAll(task.id())
+        );
     }
 
     // Проверяет изменение роли сохранённого участника
@@ -54,7 +64,10 @@ class TaskMemberRepositoryTest {
         repository.add(task.id(), user.id(), TaskMemberRole.editor);
 
         assertTrue(repository.updateRole(task.id(), user.id(), TaskMemberRole.viewer));
-        assertEquals(TaskMemberRole.viewer, repository.findRole(task.id(), user.id()).orElseThrow());
+        assertEquals(
+                TaskMemberRole.viewer, repository.findRole(task.id(), user.id())
+                        .orElseThrow()
+        );
     }
 
     // Проверяет удаление участника и повторное удаление
@@ -63,16 +76,28 @@ class TaskMemberRepositoryTest {
         repository.add(task.id(), user.id(), TaskMemberRole.viewer);
 
         assertTrue(repository.delete(task.id(), user.id()));
-        assertTrue(repository.findRole(task.id(), user.id()).isEmpty());
-        assertTrue(repository.findAll(task.id()).isEmpty());
+        assertTrue(
+                repository.findRole(task.id(), user.id())
+                        .isEmpty()
+        );
+        assertTrue(
+                repository.findAll(task.id())
+                        .isEmpty()
+        );
         assertFalse(repository.delete(task.id(), user.id()));
     }
 
     // Проверяет результаты операций с отсутствующим участником
     @Test
     void handlesMissingMember() {
-        assertTrue(repository.findRole(task.id(), user.id()).isEmpty());
-        assertTrue(repository.findAll(task.id()).isEmpty());
+        assertTrue(
+                repository.findRole(task.id(), user.id())
+                        .isEmpty()
+        );
+        assertTrue(
+                repository.findAll(task.id())
+                        .isEmpty()
+        );
         assertFalse(repository.updateRole(task.id(), user.id(), TaskMemberRole.editor));
         assertFalse(repository.delete(task.id(), user.id()));
     }
@@ -84,13 +109,30 @@ class TaskMemberRepositoryTest {
 
         repository.addOwners(List.of(task.id(), second.id()), user.id());
 
-        assertEquals(TaskMemberRole.owner, repository.findRole(task.id(), user.id()).orElseThrow());
-        assertEquals(TaskMemberRole.owner, repository.findRole(second.id(), user.id()).orElseThrow());
+        assertEquals(
+                TaskMemberRole.owner, repository.findRole(task.id(), user.id())
+                        .orElseThrow()
+        );
+        assertEquals(
+                TaskMemberRole.owner, repository.findRole(second.id(), user.id())
+                        .orElseThrow()
+        );
     }
 
     // Создаёт задачу для проверки участников
     private TaskDto createTask(String name) {
-        return taskRepository.create(new TaskDto(null, user.id(), name, "", 5,
-                TaskStatus.planned, null, null, null));
+        return taskRepository.create(
+                new TaskDto(
+                        null,
+                        user.id(),
+                        name,
+                        "",
+                        5,
+                        TaskStatus.planned,
+                        null,
+                        null,
+                        null
+                )
+        );
     }
 }

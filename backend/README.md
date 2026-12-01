@@ -34,6 +34,20 @@ mvn spring-boot:run
 Пока Maven Wrapper неполный, поэтому для запуска нужен установленный Maven
 После восстановления Wrapper можно использовать `./mvnw spring-boot:run`
 
+## Форматирование Java
+
+Из папки `backend` с Java 21
+
+```bash
+mvn spotless:apply
+```
+
+Проверить форматирование без изменения файлов
+
+```bash
+mvn spotless:check checkstyle:check
+```
+
 ## Импорт задач
 
 `POST /tasks/import` принимает multipart-поле `file` с расширением `.json` или `.csv`.

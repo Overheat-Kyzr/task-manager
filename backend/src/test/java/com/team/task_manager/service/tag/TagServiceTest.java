@@ -1,15 +1,14 @@
 package com.team.task_manager.service.tag;
 
-import java.util.List;
-import java.util.Optional;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 import com.team.task_manager.controller.error.exception.tag.TagNotFoundException;
 import com.team.task_manager.repository.tag.TagRepository;
 import com.team.task_manager.repository.tag.entity.TagDto;
+import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
 
 class TagServiceTest {
     private final TagRepository repository = mock(TagRepository.class);
@@ -18,7 +17,16 @@ class TagServiceTest {
     // Проверяет получение полного списка тегов
     @Test
     void returnsAllTags() {
-        List<TagDto> tags = List.of(new TagDto(1L, "Работа"), new TagDto(2L, "Учёба"));
+        List<TagDto> tags = List.of(
+                new TagDto(
+                        1L,
+                        "Работа"
+                ),
+                new TagDto(
+                        2L,
+                        "Учёба"
+                )
+        );
         when(repository.findAll()).thenReturn(tags);
 
         assertEquals(tags, service.findAll());
@@ -27,7 +35,10 @@ class TagServiceTest {
     // Проверяет получение тега по ID
     @Test
     void returnsTagById() {
-        TagDto tag = new TagDto(1L, "Работа");
+        TagDto tag = new TagDto(
+                1L,
+                "Работа"
+        );
         when(repository.findById(1L)).thenReturn(Optional.of(tag));
 
         assertEquals(tag, service.findById(1L));

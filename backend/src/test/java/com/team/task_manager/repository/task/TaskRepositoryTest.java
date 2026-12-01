@@ -1,8 +1,6 @@
 package com.team.task_manager.repository.task;
 
-import java.time.OffsetDateTime;
-import java.util.List;
-import java.util.UUID;
+import static org.junit.jupiter.api.Assertions.*;
 
 import com.team.task_manager.jooq.generated.enums.TaskMemberRole;
 import com.team.task_manager.jooq.generated.enums.TaskStatus;
@@ -11,13 +9,14 @@ import com.team.task_manager.repository.task.entity.TaskDto;
 import com.team.task_manager.repository.task.entity.TaskUpdateDto;
 import com.team.task_manager.repository.task.member.TaskMemberRepository;
 import com.team.task_manager.repository.user.UserRepository;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
 @Transactional
@@ -35,7 +34,8 @@ class TaskRepositoryTest {
     // Создаёт пользователя внутри откатываемой транзакции
     @BeforeEach
     void setUp() {
-        userId = userRepository.create("task-" + UUID.randomUUID(), "test-hash").id();
+        userId = userRepository.create("task-" + UUID.randomUUID(), "test-hash")
+                .id();
     }
 
     // Проверяет сохранение задачи и чтение всех основных полей
@@ -43,7 +43,8 @@ class TaskRepositoryTest {
     void createsAndFindsTask() {
         TaskDto created = createTask("First");
 
-        TaskDto saved = repository.findById(created.id()).orElseThrow();
+        TaskDto saved = repository.findById(created.id())
+                .orElseThrow();
 
         assertNotNull(saved.id());
         assertNotNull(saved.createdAt());
@@ -52,20 +53,39 @@ class TaskRepositoryTest {
         assertEquals("Description", saved.description());
         assertEquals(5, saved.priority());
         assertEquals(TaskStatus.planned, saved.status());
-        assertEquals(deadline.toInstant(), saved.deadline().toInstant());
+        assertEquals(
+                deadline.toInstant(), saved.deadline()
+                        .toInstant()
+        );
     }
 
     // Проверяет пустой результат для отсутствующей задачи
     @Test
     void returnsEmptyForMissingTask() {
-        assertTrue(repository.findById(-1L).isEmpty());
-        assertTrue(repository.update(-1L, new TaskUpdateDto("Changed", null, null, null, null, false)).isEmpty());
+        assertTrue(
+                repository.findById(-1L)
+                        .isEmpty()
+        );
+        assertTrue(
+                repository.update(
+                        -1L, new TaskUpdateDto(
+                                "Changed",
+                                null,
+                                null,
+                                null,
+                                null,
+                                false
+                        )
+                )
+                        .isEmpty()
+        );
     }
 
     // Проверяет выборку только задач, в которых пользователь участвует
     @Test
     void returnsOnlyUserTasksWithoutDuplicates() {
-        Long otherUserId = userRepository.create("other-" + UUID.randomUUID(), "test-hash").id();
+        Long otherUserId = userRepository.create("other-" + UUID.randomUUID(), "test-hash")
+                .id();
         TaskDto shared = createTask("Shared");
         TaskDto other = createTask("Other");
         memberRepository.add(shared.id(), userId, TaskMemberRole.viewer);
@@ -74,25 +94,42 @@ class TaskRepositoryTest {
 
         List<TaskDto> tasks = repository.findAllByUserId(userId);
 
-        assertEquals(List.of(shared.id()), tasks.stream().map(TaskDto::id).toList());
+        assertEquals(
+                List.of(shared.id()), tasks.stream()
+                        .map(TaskDto::id)
+                        .toList()
+        );
     }
 
     // Проверяет обновление основных полей задачи
     @Test
     void updatesTaskFields() {
         TaskDto task = createTask("First");
-        TaskUpdateDto update = new TaskUpdateDto("Changed", "New description", 10,
-                TaskStatus.started, deadline.plusDays(1), true);
+        TaskUpdateDto update = new TaskUpdateDto(
+                "Changed",
+                "New description",
+                10,
+                TaskStatus.started,
+                deadline.plusDays(1),
+                true
+        );
 
-        TaskDto updated = repository.update(task.id(), update).orElseThrow();
-        TaskDto saved = repository.findById(task.id()).orElseThrow();
+        TaskDto updated = repository.update(task.id(), update)
+                .orElseThrow();
+        TaskDto saved = repository.findById(task.id())
+                .orElseThrow();
 
         assertEquals(updated, saved);
         assertEquals("Changed", saved.name());
         assertEquals("New description", saved.description());
         assertEquals(10, saved.priority());
         assertEquals(TaskStatus.started, saved.status());
-        assertEquals(deadline.plusDays(1).toInstant(), saved.deadline().toInstant());
+        assertEquals(
+                deadline.plusDays(1)
+                        .toInstant(),
+                saved.deadline()
+                        .toInstant()
+        );
     }
 
     // Проверяет сохранность остальных полей при изменении только названия
@@ -100,9 +137,19 @@ class TaskRepositoryTest {
     void updatesOnlySpecifiedFields() {
         TaskDto task = createTask("First");
 
-        repository.update(task.id(), new TaskUpdateDto("Changed", null, null, null, null, false));
+        repository.update(
+                task.id(), new TaskUpdateDto(
+                        "Changed",
+                        null,
+                        null,
+                        null,
+                        null,
+                        false
+                )
+        );
 
-        TaskDto saved = repository.findById(task.id()).orElseThrow();
+        TaskDto saved = repository.findById(task.id())
+                .orElseThrow();
         assertEquals("Changed", saved.name());
         assertEquals(task.description(), saved.description());
         assertEquals(task.priority(), saved.priority());
@@ -115,9 +162,22 @@ class TaskRepositoryTest {
     void clearsDeadline() {
         TaskDto task = createTask("First");
 
-        repository.update(task.id(), new TaskUpdateDto(null, null, null, null, null, true));
+        repository.update(
+                task.id(), new TaskUpdateDto(
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        true
+                )
+        );
 
-        assertNull(repository.findById(task.id()).orElseThrow().deadline());
+        assertNull(
+                repository.findById(task.id())
+                        .orElseThrow()
+                        .deadline()
+        );
     }
 
     // Проверяет добавление, чтение и удаление зависимости в БД
@@ -132,15 +192,29 @@ class TaskRepositoryTest {
         assertTrue(repository.dependencyExists(task.id(), dependency.id()));
         assertEquals(List.of(dependency.id()), repository.findDependencyIds(task.id()));
         assertEquals(List.of(task.id()), repository.findDependentIds(dependency.id()));
-        assertTrue(repository.findAllDependencyEdges().contains(List.of(task.id(), dependency.id())));
-        assertEquals(List.of(new TaskDependencyDto(dependency.id(), "Dependency", TaskStatus.planned)),
-                repository.findById(task.id()).orElseThrow().dependencies());
+        assertTrue(
+                repository.findAllDependencyEdges()
+                        .contains(List.of(task.id(), dependency.id()))
+        );
+        assertEquals(
+                List.of(
+                        new TaskDependencyDto(
+                                dependency.id(),
+                                "Dependency",
+                                TaskStatus.planned
+                        )
+                ),
+                repository.findById(task.id())
+                        .orElseThrow()
+                        .dependencies()
+        );
         assertTrue(repository.deleteDependency(task.id(), dependency.id()));
         assertFalse(repository.dependencyExists(task.id(), dependency.id()));
         assertFalse(repository.deleteDependency(task.id(), dependency.id()));
     }
 
-    // Проверяет удаление задачи вместе с участниками и входящими и исходящими связями
+    // Проверяет удаление задачи вместе с участниками и входящими и исходящими
+    // связями
     @Test
     void deletesTaskAndItsRelations() {
         TaskDto task = createTask("Middle");
@@ -152,18 +226,47 @@ class TaskRepositoryTest {
 
         repository.deleteById(task.id());
 
-        assertTrue(repository.findById(task.id()).isEmpty());
-        assertTrue(memberRepository.findAll(task.id()).isEmpty());
-        assertTrue(repository.findDependentIds(dependency.id()).isEmpty());
-        assertTrue(repository.findDependencyIds(dependent.id()).isEmpty());
-        assertTrue(repository.findById(dependency.id()).isPresent());
-        assertTrue(repository.findById(dependent.id()).isPresent());
+        assertTrue(
+                repository.findById(task.id())
+                        .isEmpty()
+        );
+        assertTrue(
+                memberRepository.findAll(task.id())
+                        .isEmpty()
+        );
+        assertTrue(
+                repository.findDependentIds(dependency.id())
+                        .isEmpty()
+        );
+        assertTrue(
+                repository.findDependencyIds(dependent.id())
+                        .isEmpty()
+        );
+        assertTrue(
+                repository.findById(dependency.id())
+                        .isPresent()
+        );
+        assertTrue(
+                repository.findById(dependent.id())
+                        .isPresent()
+        );
         assertDoesNotThrow(() -> repository.deleteById(task.id()));
     }
 
     // Создаёт задачу с заполненными основными полями
     private TaskDto createTask(String name) {
-        return repository.create(new TaskDto(null, userId, name, "Description", 5,
-                TaskStatus.planned, deadline, null, null));
+        return repository.create(
+                new TaskDto(
+                        null,
+                        userId,
+                        name,
+                        "Description",
+                        5,
+                        TaskStatus.planned,
+                        deadline,
+                        null,
+                        null
+                )
+        );
     }
 }

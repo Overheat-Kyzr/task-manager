@@ -1,69 +1,57 @@
 package com.team.task_manager.security;
 
-import java.time.OffsetDateTime;
 import java.util.Optional;
 
 import com.team.task_manager.repository.user.UserRepository;
 import com.team.task_manager.repository.user.entity.UserDto;
-import com.team.task_manager.service.security.entity.AuthenticatedUser;
 import com.team.task_manager.service.security.DatabaseAuthenticationProvider;
+import com.team.task_manager.service.security.entity.AuthenticatedUser;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class DatabaseAuthenticationProviderTest {
+    private final UserRepository repository = mock(UserRepository.class);
+    private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
+    private final DatabaseAuthenticationProvider provider = new DatabaseAuthenticationProvider(repository, encoder);
 
-    @Test
-    void authenticatesUserWithCorrectPassword() {
-        BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
-        UserRepository repository = repositoryWithPassword(encoder.encode("password123"));
-        DatabaseAuthenticationProvider provider = new DatabaseAuthenticationProvider(repository, encoder);
-
-        Authentication authentication = provider.authenticate(
-                UsernamePasswordAuthenticationToken.unauthenticated("egor", "password123")
-        );
-
-        AuthenticatedUser principal = (AuthenticatedUser) authentication.getPrincipal();
-        assertEquals(1L, principal.id());
-        assertEquals("egor", principal.username());
+    @BeforeEach
+    void setUp() {
+        UserDto user = new UserDto(1L, "egor", encoder.encode("password123"), null);
+        when(repository.findByUsername("egor")).thenReturn(Optional.of(user));
     }
 
+    // Проверяет успешный вход с правильным паролем
+    @Test
+    void acceptsCorrectPassword() {
+        var token = UsernamePasswordAuthenticationToken.unauthenticated("egor", "password123");
+
+        var authentication = provider.authenticate(token);
+
+        AuthenticatedUser user = (AuthenticatedUser) authentication.getPrincipal();
+        assertTrue(authentication.isAuthenticated());
+        assertEquals(1L, user.id());
+        assertEquals("egor", user.username());
+    }
+
+    // Проверяет отказ при неверном пароле
     @Test
     void rejectsIncorrectPassword() {
-        BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
-        UserRepository repository = repositoryWithPassword(encoder.encode("password123"));
-        DatabaseAuthenticationProvider provider = new DatabaseAuthenticationProvider(repository, encoder);
+        var token = UsernamePasswordAuthenticationToken.unauthenticated("egor", "incorrect");
 
-        assertThrows(
-                BadCredentialsException.class,
-                () -> provider.authenticate(
-                        UsernamePasswordAuthenticationToken.unauthenticated("egor", "incorrect")
-                )
-        );
+        assertThrows(BadCredentialsException.class, () -> provider.authenticate(token));
     }
 
-    private static UserRepository repositoryWithPassword(String passwordHash) {
-        UserDto user = new UserDto(1L, "egor", passwordHash, OffsetDateTime.now());
-        return new UserRepository() {
-            @Override
-            public Optional<UserDto> findById(Long userId) {
-                return Optional.of(user);
-            }
+    // Проверяет отказ при неизвестном пользователе
+    @Test
+    void rejectsUnknownUser() {
+        var token = UsernamePasswordAuthenticationToken.unauthenticated("unknown", "password123");
 
-            @Override
-            public Optional<UserDto> findByUsername(String username) {
-                return Optional.of(user);
-            }
-
-            @Override
-            public UserDto create(String username, String passwordHash) {
-                throw new UnsupportedOperationException();
-            }
-        };
+        assertThrows(BadCredentialsException.class, () -> provider.authenticate(token));
     }
 }

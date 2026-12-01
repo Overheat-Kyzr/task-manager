@@ -27,6 +27,7 @@ class AuthControllerTest {
         SecurityContextHolder.clearContext();
     }
 
+    // Проверяет сохранение пользователя в HTTP-сессии после входа
     @Test
     void savesAuthenticatedUserInHttpSession() {
         AuthService authService = mock(AuthService.class);

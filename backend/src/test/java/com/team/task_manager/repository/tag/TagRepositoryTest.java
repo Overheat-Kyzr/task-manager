@@ -35,6 +35,7 @@ class TagRepositoryTest {
     @Autowired
     private DSLContext dsl;
 
+    // Проверяет список тегов из миграции
     @Test
     void returnsDefaultTags() {
         assertEquals(
@@ -43,6 +44,21 @@ class TagRepositoryTest {
         );
     }
 
+    // Проверяет получение существующего тега по ID
+    @Test
+    void findsTagById() {
+        TagDto tag = tagRepository.findAll().getFirst();
+
+        assertEquals(tag, tagRepository.findById(tag.id()).orElseThrow());
+    }
+
+    // Проверяет пустой результат для отсутствующего тега
+    @Test
+    void returnsEmptyForMissingTag() {
+        assertTrue(tagRepository.findById(-1L).isEmpty());
+    }
+
+    // Проверяет добавление, чтение и удаление тега задачи
     @Test
     void addsLoadsAndDeletesTaskTag() {
         Long userId = dsl.insertInto(USERS)

@@ -8,58 +8,36 @@ import com.team.task_manager.repository.tag.TagRepository;
 import com.team.task_manager.repository.tag.entity.TagDto;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class TagServiceTest {
+    private final TagRepository repository = mock(TagRepository.class);
+    private final TagService service = new TagService(repository);
+
+    // Проверяет получение полного списка тегов
     @Test
-    void returnsAllAvailableTags() {
-        List<TagDto> tags = List.of(
-                new TagDto(1L, "Работа"),
-                new TagDto(2L, "Учёба")
-        );
-        TagRepository repository = new TagRepository() {
-            @Override
-            public List<TagDto> findAll() {
-                return tags;
-            }
+    void returnsAllTags() {
+        List<TagDto> tags = List.of(new TagDto(1L, "Работа"), new TagDto(2L, "Учёба"));
+        when(repository.findAll()).thenReturn(tags);
 
-            @Override
-            public Optional<TagDto> findById(Long tagId) {
-                return Optional.empty();
-            }
-        };
-
-        assertEquals(tags, new TagService(repository).findAll());
+        assertEquals(tags, service.findAll());
     }
 
+    // Проверяет получение тега по ID
     @Test
     void returnsTagById() {
         TagDto tag = new TagDto(1L, "Работа");
-        TagRepository repository = repositoryWith(tag);
+        when(repository.findById(1L)).thenReturn(Optional.of(tag));
 
-        assertSame(tag, new TagService(repository).findById(1L));
+        assertEquals(tag, service.findById(1L));
     }
 
+    // Проверяет исключение для отсутствующего тега
     @Test
-    void throwsWhenTagIsMissing() {
-        TagRepository repository = repositoryWith(null);
+    void rejectsMissingTag() {
+        when(repository.findById(1L)).thenReturn(Optional.empty());
 
-        assertThrows(TagNotFoundException.class, () -> new TagService(repository).findById(1L));
-    }
-
-    private static TagRepository repositoryWith(TagDto tag) {
-        return new TagRepository() {
-            @Override
-            public List<TagDto> findAll() {
-                return tag == null ? List.of() : List.of(tag);
-            }
-
-            @Override
-            public Optional<TagDto> findById(Long tagId) {
-                return Optional.ofNullable(tag);
-            }
-        };
+        assertThrows(TagNotFoundException.class, () -> service.findById(1L));
     }
 }

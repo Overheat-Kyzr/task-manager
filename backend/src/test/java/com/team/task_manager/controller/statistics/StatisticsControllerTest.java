@@ -47,6 +47,7 @@ class StatisticsControllerTest {
         SecurityContextHolder.clearContext();
     }
 
+    // Проверяет HTTP-ответ со статистикой текущего пользователя
     @Test
     void returnsStatisticsForAuthenticatedUser() throws Exception {
         when(statisticsService.getStatistics(USER_ID)).thenReturn(

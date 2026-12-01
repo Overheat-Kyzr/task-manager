@@ -26,7 +26,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
-import static com.team.task_manager.controller.task.TaskImportReaderTest.file;
+import java.nio.charset.StandardCharsets;
+import org.springframework.mock.web.MockMultipartFile;
 
 class TaskImportControllerTest {
     private final TaskService taskService = mock(TaskService.class);
@@ -50,6 +51,7 @@ class TaskImportControllerTest {
         factory.close();
     }
 
+    // Проверяет ответ 201 без тела при импорте JSON и CSV
     @Test
     void returnsCreatedWithoutBodyForBothFormats() throws Exception {
         mvc.perform(multipart("/tasks/import").file(file("tasks.json", "[{\"name\":\"A\",\"priority\":1}]")))
@@ -61,6 +63,7 @@ class TaskImportControllerTest {
                 && tasks.getFirst().description().equals("")), eq(10L));
     }
 
+    // Проверяет отказ от всего импорта при ошибке в одной задаче
     @Test
     void returnsRecordErrorsAndDoesNotSaveValidTasksEither() throws Exception {
         mvc.perform(multipart("/tasks/import").file(file("tasks.json", """
@@ -74,6 +77,7 @@ class TaskImportControllerTest {
         verifyNoInteractions(taskService);
     }
 
+    // Проверяет номер ошибочной строки CSV и отсутствие сохранения
     @Test
     void reportsCsvLineAndDoesNotSaveTasks() throws Exception {
         mvc.perform(multipart("/tasks/import").file(file("tasks.csv",
@@ -85,6 +89,7 @@ class TaskImportControllerTest {
         verifyNoInteractions(taskService);
     }
 
+    // Проверяет возврат всех ошибок импорта одним сообщением без сохранения
     @Test
     void returnsAllErrorsInOneMessageWithoutSaving() throws Exception {
         mvc.perform(multipart("/tasks/import").file(file("tasks.csv", """
@@ -103,11 +108,16 @@ class TaskImportControllerTest {
         verifyNoInteractions(taskService);
     }
 
+    // Проверяет отказ при отсутствии файла или пустом файле
     @Test
     void rejectsMissingAndEmptyFiles() throws Exception {
         mvc.perform(multipart("/tasks/import")).andExpect(status().isBadRequest());
         mvc.perform(multipart("/tasks/import").file(file("tasks.json", "")))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(taskService);
+    }
+    private static MockMultipartFile file(String filename, String content) {
+        return new MockMultipartFile("file", filename, "application/octet-stream",
+                content.getBytes(StandardCharsets.UTF_8));
     }
 }

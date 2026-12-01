@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 class StatisticsServiceTest {
     private static final Long USER_ID = 10L;
 
+    // Проверяет подсчёт задач по статусам и приоритетам
     @Test
     void countsAvailableTasksByStatus() {
         TaskService taskService = mock(TaskService.class);
@@ -47,6 +48,7 @@ class StatisticsServiceTest {
         verify(taskService).findAll(USER_ID);
     }
 
+    // Проверяет нулевую статистику при отсутствии задач
     @Test
     void returnsZerosWhenUserHasNoTasks() {
         TaskService taskService = mock(TaskService.class);

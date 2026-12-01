@@ -1,6 +1,5 @@
 package com.team.task_manager.repository.task.member;
 
-import java.sql.SQLException;
 import java.util.List;
 
 import com.team.task_manager.jooq.generated.enums.TaskMemberRole;
@@ -10,7 +9,6 @@ import org.jooq.SQLDialect;
 import org.jooq.impl.DSL;
 import org.jooq.tools.jdbc.MockConnection;
 import org.jooq.tools.jdbc.MockDataProvider;
-import org.jooq.tools.jdbc.MockExecuteContext;
 import org.jooq.tools.jdbc.MockResult;
 import org.junit.jupiter.api.Test;
 
@@ -21,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class JooqTaskMemberRepositoryTest {
 
+    // Проверяет получение участников с именами и ролями
     @Test
     void returnsTaskMembersWithUsernamesAndRoles() {
         DSLContext resultDsl = DSL.using(SQLDialect.POSTGRES);
@@ -49,19 +48,22 @@ class JooqTaskMemberRepositoryTest {
         );
     }
 
+    // Проверяет передачу роли при добавлении участника
     @Test
     void addsMemberWithRequestedRole() {
-        RecordingProvider provider = new RecordingProvider();
-        JooqTaskMemberRepository repository = repository(provider);
+        JooqTaskMemberRepository repository = repository(context -> {
+            assertTrue(context.sql().contains("\"task_members\""));
+            assertEquals("20", String.valueOf(context.bindings()[0]));
+            assertEquals("30", String.valueOf(context.bindings()[1]));
+            assertEquals("editor", String.valueOf(context.bindings()[2]));
+            return new MockResult[]{new MockResult(1)};
+        });
 
         repository.add(20L, 30L, TaskMemberRole.editor);
 
-        assertTrue(provider.sql.contains("\"task_members\""));
-        assertEquals("20", String.valueOf(provider.bindings[0]));
-        assertEquals("30", String.valueOf(provider.bindings[1]));
-        assertEquals("editor", String.valueOf(provider.bindings[2]));
     }
 
+    // Проверяет результат изменения роли и удаления участника
     @Test
     void reportsRoleUpdateAndMemberDeletion() {
         JooqTaskMemberRepository repository = repository(
@@ -78,15 +80,4 @@ class JooqTaskMemberRepositoryTest {
         );
     }
 
-    private static final class RecordingProvider implements MockDataProvider {
-        private String sql;
-        private Object[] bindings;
-
-        @Override
-        public MockResult[] execute(MockExecuteContext context) throws SQLException {
-            sql = context.sql();
-            bindings = context.bindings();
-            return new MockResult[]{new MockResult(1)};
-        }
-    }
 }

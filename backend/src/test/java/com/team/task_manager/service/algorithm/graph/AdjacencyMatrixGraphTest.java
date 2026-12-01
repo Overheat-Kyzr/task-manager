@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AdjacencyMatrixGraphTest {
 
+    // Проверяет наличие пути через промежуточную вершину
     @Test
     void findsPathBetweenVertices() {
         AdjacencyMatrixGraph graph = new AdjacencyMatrixGraph(List.of(
@@ -20,6 +21,7 @@ class AdjacencyMatrixGraphTest {
         assertTrue(graph.hasPath(1L, 3L));
     }
 
+    // Проверяет отсутствие пути между несвязанными вершинами
     @Test
     void returnsFalseWhenVerticesAreNotConnected() {
         AdjacencyMatrixGraph graph = new AdjacencyMatrixGraph(List.of(
@@ -30,6 +32,7 @@ class AdjacencyMatrixGraphTest {
         assertFalse(graph.hasPath(1L, 4L));
     }
 
+    // Проверяет завершение поиска в графе с циклом
     @Test
     void handlesExistingCycleWithoutInfiniteTraversal() {
         AdjacencyMatrixGraph graph = new AdjacencyMatrixGraph(List.of(
@@ -40,6 +43,7 @@ class AdjacencyMatrixGraphTest {
         assertFalse(graph.hasPath(1L, 3L));
     }
 
+    // Проверяет отказ при ребре без двух идентификаторов вершин
     @Test
     void rejectsEdgeWithoutTwoVertexIdentifiers() {
         assertThrows(

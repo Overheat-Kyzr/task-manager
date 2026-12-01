@@ -16,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class TagControllerTest {
+    // Проверяет HTTP-ответ со списком доступных тегов
     @Test
     void returnsAllAvailableTags() throws Exception {
         TagService service = mock(TagService.class);

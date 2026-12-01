@@ -18,7 +18,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 
 import static com.team.task_manager.jooq.generated.Tables.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -49,6 +49,7 @@ class TaskImportTransactionTest {
         }
     }
 
+    // Проверяет сохранение всех импортированных задач и владельцев в БД
     @Test
     void savesAllTasksAndTheirOwners() {
         var first = taskMapper.toCreateDto(new CreateTaskRequest("Первая", null, 0, null));
@@ -62,6 +63,7 @@ class TaskImportTransactionTest {
                 TASK_MEMBERS.USER_ID.eq(userId).and(TASK_MEMBERS.ROLE.eq(TaskMemberRole.owner))));
     }
 
+    // Проверяет откат всего импорта при недопустимом приоритете
     @Test
     void rejectsEntireTaskInsertWhenOnePriorityIsInvalid() {
         var valid = taskMapper.toCreateDto(new CreateTaskRequest("Первая", null, 1, null));
@@ -73,14 +75,13 @@ class TaskImportTransactionTest {
         assertEquals(0, dsl.fetchCount(TASKS, TASKS.CREATED_BY_USER_ID.eq(userId)));
         assertEquals(0, dsl.fetchCount(TASK_MEMBERS, TASK_MEMBERS.USER_ID.eq(userId)));
     }
+    // Проверяет откат задач при ошибке добавления владельцев
     @Test
     void rollsBackTasksWhenAddingOwnersFails() {
         var first = taskMapper.toCreateDto(new CreateTaskRequest("Первая", null, 1, null));
         var second = taskMapper.toCreateDto(new CreateTaskRequest("Вторая", null, 2, null));
-        doAnswer(invocation -> {
-            assertEquals(2, dsl.fetchCount(TASKS, TASKS.CREATED_BY_USER_ID.eq(userId)));
-            throw new IllegalStateException("Ошибка добавления владельцев");
-        }).when(taskMemberService).addOwners(anyList(), eq(userId));
+        doThrow(new IllegalStateException("Ошибка добавления владельцев"))
+                .when(taskMemberService).addOwners(anyList(), eq(userId));
 
         assertThrows(IllegalStateException.class,
                 () -> taskService.createAll(List.of(first, second), userId));

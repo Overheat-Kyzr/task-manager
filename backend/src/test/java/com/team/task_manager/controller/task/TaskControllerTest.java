@@ -3,9 +3,6 @@ package com.team.task_manager.controller.task;
 import java.time.OffsetDateTime;
 
 import com.team.task_manager.config.JacksonConfig;
-import org.springframework.boot.autoconfigure.AutoConfigurations;
-import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
-import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -59,13 +56,12 @@ class TaskControllerTest {
         taskService = mock(TaskService.class);
         taskMemberService = mock(TaskMemberService.class);
         TaskController controller = new TaskController(taskService, taskMemberService, new TaskMapper(), mock(TaskImportReader.class));
-        JsonMapper[] mapper = new JsonMapper[1];
-        new ApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(JacksonAutoConfiguration.class))
-                .withUserConfiguration(JacksonConfig.class)
-                .run(context -> mapper[0] = context.getBean(JsonMapper.class));
+        JacksonConfig config = new JacksonConfig();
+        var builder = JsonMapper.builder().findAndAddModules();
+        builder.addModule(config.jsonNullableModule());
+        config.rejectFloatingPointIntegers().customize(builder);
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
-                .setMessageConverters(new JacksonJsonHttpMessageConverter(mapper[0]))
+                .setMessageConverters(new JacksonJsonHttpMessageConverter(builder.build()))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
                 .build();
@@ -81,6 +77,7 @@ class TaskControllerTest {
         SecurityContextHolder.clearContext();
     }
 
+    // Проверяет ответ 400 для неверных параметров без вызова сервиса
     @Test
     void rejectsMalformedAndMissingRequestParametersWithoutCallingService() throws Exception {
         for (String url : new String[]{
@@ -96,6 +93,7 @@ class TaskControllerTest {
         verifyNoInteractions(taskService);
     }
 
+    // Проверяет ответ 409 при завершении задачи с невыполненными зависимостями
     @Test
     void returnsConflictWhenTaskDependenciesAreIncomplete() throws Exception {
         when(taskService.update(eq(20L), any(), eq(USER_ID)))
@@ -114,6 +112,7 @@ class TaskControllerTest {
         verifyNoInteractions(taskMemberService);
     }
 
+    // Проверяет валидацию тела запроса до вызова сервиса
     @Test
     void validatesRequestBeforeCallingService() throws Exception {
         mockMvc.perform(post("/tasks")
@@ -125,6 +124,7 @@ class TaskControllerTest {
         verifyNoInteractions(taskService);
     }
 
+    // Проверяет отсутствие заданного поля сортировки при запросе без параметров
     @Test
     void doesNotRequestSortingWhenSortFieldIsMissing() throws Exception {
         TaskFilterCriteria emptyFilter = new TaskFilterCriteria(null, null, null, null);
@@ -148,6 +148,7 @@ class TaskControllerTest {
         );
     }
 
+    // Проверяет передачу фильтров и сортировки из запроса в сервис
     @Test
     void passesFiltersAndSortingToService() throws Exception {
         OffsetDateTime deadlineFrom = OffsetDateTime.parse("2026-10-01T00:00:00Z");
@@ -180,6 +181,7 @@ class TaskControllerTest {
         );
     }
 
+    // Проверяет отказ при обратном диапазоне дат
     @Test
     void rejectsInvalidDeadlineRange() throws Exception {
         mockMvc.perform(get("/tasks")
@@ -191,6 +193,7 @@ class TaskControllerTest {
         verifyNoInteractions(taskService);
     }
 
+    // Проверяет отказ при приоритете фильтра вне диапазона от 0 до 10
     @Test
     void rejectsPriorityFilterOutsideAllowedRange() throws Exception {
         mockMvc.perform(get("/tasks")
@@ -201,6 +204,7 @@ class TaskControllerTest {
         verifyNoInteractions(taskService);
     }
 
+    // Проверяет ответ 201 с созданной задачей и её участниками
     @Test
     void createsTaskForAuthenticatedUserAndReturnsApiResponse() throws Exception {
         OffsetDateTime createdAt = OffsetDateTime.parse("2026-10-23T00:00:00+03:00");
@@ -237,6 +241,7 @@ class TaskControllerTest {
         verify(taskMemberService).findAll(1L, USER_ID);
     }
 
+    // Проверяет ответ 204 без тела после изменения задачи
     @Test
     void updatesTaskWithoutResponseBody() throws Exception {
         mockMvc.perform(patch("/tasks/20")
@@ -249,6 +254,7 @@ class TaskControllerTest {
         verifyNoInteractions(taskMemberService);
     }
 
+    // Проверяет наличие участников в подробном ответе о задаче
     @Test
     void returnsMembersOnlyInDetailedTaskResponse() throws Exception {
         OffsetDateTime createdAt = OffsetDateTime.parse("2026-10-23T00:00:00+03:00");
@@ -274,6 +280,7 @@ class TaskControllerTest {
                 .andExpect(jsonPath("$.members[0].role").value("owner"));
     }
 
+    // Проверяет HTTP-запрос добавления зависимости от имени пользователя
     @Test
     void addsTaskDependencyForAuthenticatedUser() throws Exception {
         mockMvc.perform(post("/tasks/20/dependencies/30"))
@@ -282,6 +289,7 @@ class TaskControllerTest {
         verify(taskService).addDependency(20L, 30L, USER_ID);
     }
 
+    // Проверяет HTTP-запрос удаления зависимости от имени пользователя
     @Test
     void deletesTaskDependencyForAuthenticatedUser() throws Exception {
         mockMvc.perform(delete("/tasks/20/dependencies/30"))
@@ -290,6 +298,7 @@ class TaskControllerTest {
         verify(taskService).deleteDependency(20L, 30L, USER_ID);
     }
 
+    // Проверяет HTTP-запрос добавления тега от имени пользователя
     @Test
     void addsTaskTagForAuthenticatedUser() throws Exception {
         mockMvc.perform(post("/tasks/20/tags/1"))
@@ -298,6 +307,7 @@ class TaskControllerTest {
         verify(taskService).addTag(20L, 1L, USER_ID);
     }
 
+    // Проверяет HTTP-запрос удаления тега от имени пользователя
     @Test
     void deletesTaskTagForAuthenticatedUser() throws Exception {
         mockMvc.perform(delete("/tasks/20/tags/1"))
@@ -306,6 +316,7 @@ class TaskControllerTest {
         verify(taskService).deleteTag(20L, 1L, USER_ID);
     }
 
+    // Проверяет HTTP-ответ со списком участников задачи
     @Test
     void returnsTaskMembersForAuthenticatedUser() throws Exception {
         when(taskMemberService.findAll(20L, USER_ID)).thenReturn(java.util.List.of(
@@ -324,6 +335,7 @@ class TaskControllerTest {
                 .andExpect(jsonPath("$[0].role").value("owner"));
     }
 
+    // Проверяет передачу ID и роли при добавлении участника через HTTP
     @Test
     void addsTaskMemberForAuthenticatedOwner() throws Exception {
         mockMvc.perform(post("/tasks/20/members")
@@ -339,6 +351,7 @@ class TaskControllerTest {
         );
     }
 
+    // Проверяет HTTP-запрос изменения роли участника
     @Test
     void changesTaskMemberRoleForAuthenticatedOwner() throws Exception {
         mockMvc.perform(patch("/tasks/20/members/30")
@@ -354,6 +367,7 @@ class TaskControllerTest {
         );
     }
 
+    // Проверяет HTTP-запрос удаления участника
     @Test
     void deletesTaskMemberForAuthenticatedOwner() throws Exception {
         mockMvc.perform(delete("/tasks/20/members/30"))
@@ -362,6 +376,33 @@ class TaskControllerTest {
         verify(taskMemberService).delete(20L, 30L, USER_ID);
     }
 
+    // Проверяет ответ 204 без тела после удаления задачи
+    @Test
+    void deletesTaskWithoutResponseBody() throws Exception {
+        mockMvc.perform(delete("/tasks/20"))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+
+        verify(taskService).delete(20L, USER_ID);
+    }
+
+    // Проверяет отсутствие описания и участников в списке задач
+    @Test
+    void returnsTaskListWithoutLongDescription() throws Exception {
+        TaskDto task = new TaskDto(20L, USER_ID, "Task", "Long description", 5,
+                TaskStatus.planned, null, null, null);
+        when(taskService.findAll(eq(USER_ID), any(), any(), any(), any()))
+                .thenReturn(java.util.List.of(task));
+
+        mockMvc.perform(get("/tasks"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(20))
+                .andExpect(jsonPath("$[0].name").value("Task"))
+                .andExpect(jsonPath("$[0].description").doesNotExist())
+                .andExpect(jsonPath("$[0].members").doesNotExist());
+    }
+
+    // Проверяет отказ при дробном приоритете до вызова сервиса
     @Test
     void rejectsFloatingPointPriorityBeforeCallingService() throws Exception {
         for (String priority : new String[]{"5.9", "0.5", "10.1", "5.0", "5e0"}) {

@@ -21,6 +21,7 @@ class TaskImportReaderTest {
         FACTORY.close();
     }
 
+    // Проверяет чтение JSON с пустыми полями и приоритетами 0 и 10
     @Test
     void readsJsonWithNullableFieldsAndPriorityBoundaries() {
         var tasks = reader.read(file("tasks.JSON", """
@@ -35,6 +36,7 @@ class TaskImportReaderTest {
         assertNull(tasks.getLast().deadline());
     }
 
+    // Проверяет чтение CSV с BOM, кавычками, запятыми и переносами строк
     @Test
     void readsCsvWithBomQuotesCommasAndMultilineText() {
         var tasks = reader.read(file("tasks.csv", "\uFEFF" + """
@@ -50,6 +52,7 @@ class TaskImportReaderTest {
         assertNull(tasks.getLast().deadline());
     }
 
+    // Проверяет индекс записи и ошибки полей в сообщении об ошибке JSON
     @Test
     void reportsJsonIndexAndExistingValidationRules() {
         var exception = assertThrows(TaskImportException.class, () -> reader.read(file("tasks.json", """
@@ -61,6 +64,7 @@ class TaskImportReaderTest {
         assertTrue(exception.getMessage().contains("description: Описание должно содержать не больше 5000 символов"));
     }
 
+    // Проверяет номер ошибочной строки CSV после многострочного поля
     @Test
     void reportsPhysicalCsvLineAfterMultilineRecord() {
         var exception = assertThrows(TaskImportException.class, () -> reader.read(file("tasks.csv", """
@@ -73,6 +77,7 @@ class TaskImportReaderTest {
         assertTrue(exception.getMessage().contains("priority: приоритет должен быть целым числом"));
     }
 
+    // Проверяет отказ при неверной структуре или типах данных JSON
     @Test
     void rejectsInvalidJsonShapesAndTypes() {
         for (String content : new String[]{"{}", "null", "[null]", "[1]", "[", "[] {}",
@@ -83,6 +88,7 @@ class TaskImportReaderTest {
         }
     }
 
+    // Проверяет отказ при пустом файле, неверном расширении или содержимом
     @Test
     void rejectsEmptyFilesUnsupportedFormatsAndWrongContent() {
         for (String name : new String[]{"tasks.txt", "tasks.csv", "tasks.json"}) {
@@ -94,6 +100,7 @@ class TaskImportReaderTest {
         assertThrows(TaskImportException.class, () -> reader.read(file("tasks.json", "name,description,priority,deadline\nA,,1,")));
     }
 
+    // Проверяет отказ при неверных заголовках и повреждённом CSV
     @Test
     void rejectsMissingDuplicateHeadersAndBrokenCsv() {
         for (String content : new String[]{"name,priority\nA,1", "name,,priority,deadline\nA,,1,", "name,name,priority,deadline\nA,A,1,",
@@ -103,6 +110,7 @@ class TaskImportReaderTest {
         }
     }
 
+    // Проверяет сбор ошибок из всех записей CSV
     @Test
     void collectsValidationErrorsFromAllCsvRecords() {
         var exception = assertThrows(TaskImportException.class, () -> reader.read(file("tasks.csv", """
@@ -119,6 +127,7 @@ class TaskImportReaderTest {
         assertTrue(exception.getMessage().contains("priority: Приоритет должен быть от 0 до 10"));
     }
 
+    // Проверяет обязательность приоритета и диапазон от 0 до 10 в CSV
     @Test
     void validatesRequiredCsvPriorityAndRange() {
         for (String priority : new String[]{"", "-1", "11"}) {
@@ -129,6 +138,7 @@ class TaskImportReaderTest {
         }
     }
 
+    // Проверяет сбор ошибок из всех записей JSON
     @Test
     void collectsValidationErrorsFromAllJsonRecords() {
         var exception = assertThrows(TaskImportException.class, () -> reader.read(file("tasks.json", """
@@ -140,6 +150,7 @@ class TaskImportReaderTest {
         assertTrue(exception.getMessage().contains("priority: Приоритет должен быть от 0 до 10"));
     }
 
+    // Проверяет отказ при некорректном типе или значении приоритета в JSON
     @Test
     void rejectsJsonWithUnreadablePriority() {
         for (String value : new String[]{"1.5", "true", "2147483648", "[]", "{}"}) {
@@ -150,6 +161,7 @@ class TaskImportReaderTest {
         }
     }
 
+    // Проверяет сообщения о неверном дедлайне в JSON и CSV
     @Test
     void reportsInvalidDeadlineInBothFormats() {
         var json = assertThrows(TaskImportException.class, () -> reader.read(file("tasks.json", """
@@ -167,6 +179,7 @@ class TaskImportReaderTest {
         assertTrue(csv.getMessage().contains("deadline: дедлайн должен быть датой ISO 8601 с часовым поясом"));
     }
 
+    // Проверяет остановку на первой ошибке преобразования поля CSV
     @Test
     void stopsAtFirstCsvConversionError() {
         var exception = assertThrows(TaskImportException.class, () -> reader.read(file("tasks.csv", """
@@ -177,6 +190,7 @@ class TaskImportReaderTest {
         assertEquals("CSV, строка 2: priority: приоритет должен быть целым числом", exception.getMessage());
     }
 
+    // Проверяет понятную ошибку для null вместо задачи в JSON
     @Test
     void reportsNullJsonTaskWithoutNullPointerException() {
         var exception = assertThrows(TaskImportException.class, () -> reader.read(file("tasks.json", """
@@ -187,6 +201,7 @@ class TaskImportReaderTest {
         assertTrue(exception.getMessage().contains("JSON[1]: priority:"));
     }
 
+    // Проверяет одинаковые правила валидации для JSON и CSV
     @Test
     void appliesSameAnnotationsToBothFormats() {
         var json = assertThrows(TaskImportException.class, () -> reader.read(file("tasks.json", """

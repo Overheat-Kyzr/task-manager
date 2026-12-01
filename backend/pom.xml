@@ -95,6 +95,7 @@
 	</dependencies>
 
 	<build>
+		<finalName>task-manager</finalName>
 		<plugins>
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
@@ -159,9 +160,9 @@
 					</dependency>
 				</dependencies>
 				<configuration>
-					<url>jdbc:postgresql://localhost:5432/task_manager</url>
-					<username>task_manager</username>
-					<password>task_manager</password>
+					<url>jdbc:postgresql://${env.DB_HOST}:${env.DB_PORT}/${env.DB_NAME}</url>
+					<username>${env.DB_USERNAME}</username>
+					<password>${env.DB_PASSWORD}</password>
 					<searchPath>${project.basedir}/src/main/resources</searchPath>
 					<changeLogFile>db/changelog/db.changelog-master.yaml</changeLogFile>
 					<includeArtifact>false</includeArtifact>
@@ -200,9 +201,9 @@
 				<configuration>
 					<jdbc>
 						<driver>org.postgresql.Driver</driver>
-						<url>jdbc:postgresql://localhost:5432/task_manager</url>
-						<user>task_manager</user>
-						<password>task_manager</password>
+						<url>jdbc:postgresql://${env.DB_HOST}:${env.DB_PORT}/${env.DB_NAME}</url>
+						<user>${env.DB_USERNAME}</user>
+						<password>${env.DB_PASSWORD}</password>
 					</jdbc>
 					<generator>
 						<name>org.jooq.codegen.DefaultGenerator</name>

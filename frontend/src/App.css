@@ -127,6 +127,55 @@ button.quick-field {
   flex-shrink: 0;
 }
 
+/* Поиск, фильтрация и сортировка в одной панели над списком задач. */
+.task-tools { display: grid; gap: 18px; }
+.task-tools-header { padding-bottom: 16px; border-bottom: 1px solid #efcede; }
+.task-tools-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.task-tool {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 10px;
+  border: 1px solid #efcede;
+  border-radius: 12px;
+  padding: 14px;
+  background: #fff8fc;
+}
+.task-tool h2 { font-size: 18px; }
+.task-tool label { min-width: 0; font-size: 0.88rem; }
+.task-tool input, .task-tool select { width: 100%; min-width: 0; font-size: 0.94rem; }
+.task-filter-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.task-filter-reset { justify-self: start; }
+.import-action {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 9px 14px;
+  border: 1px solid #a87b93;
+  border-radius: 10px;
+  color: #652143;
+  background: #fff8fc;
+}
+.import-action:hover { background: #f5ddeb; }
+.import-action:focus-within { outline: 3px solid #9e2868; outline-offset: 3px; }
+.import-action input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+@media (max-width: 850px) {
+  .task-tools-grid { grid-template-columns: 1fr; }
+}
+
 [role='alert'] { padding: 12px; border: 1px solid #e6a1b9; border-radius: 10px; background: #ffe4ed; color: #811947; }
 @media (max-width: 540px) {
   .workspace { width: calc(100% - 24px); }

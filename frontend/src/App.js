@@ -485,29 +485,68 @@ function Workspace({ user, onLogout }) {
       <button key={key} aria-pressed={tab === key} className={tab === key ? '' : 'secondary'} onClick={() => setTab(key)}>{title}</button>)}</nav>
     {error && <p role="alert">{error}</p>}
     {tab !== 'tasks' ? <Insights key={tab} tab={tab} /> : <>
-      <section className="panel stack">
-        <div className="row heading"><h1>Задачи</h1><button onClick={() => setEditor({ task: null })}>Новая задача</button>
-          <label className="file">Импорт CSV или JSON<input type="file" accept=".csv,.json" disabled={busy} onChange={event => {
-            const file = event.target.files[0];
-            if (file) { const data = new FormData(); data.append('file', file); mutate('/tasks/import', 'POST', data); }
-            event.target.value = '';
-          }} /></label></div>
-        <div className="row">
-          <input aria-label="Поиск" placeholder="Поиск по названию" value={query} onChange={event => setQuery(event.target.value)} />
-          <select aria-label="Фильтр статуса" value={status} onChange={event => setStatus(event.target.value)}><option value="">Все статусы</option>{Object.entries(statuses).map(([key, title]) => <option key={key} value={key}>{title}</option>)}</select>
-          <select aria-label="Фильтр приоритета" value={priority} onChange={event => setPriority(event.target.value)}><option value="">Все приоритеты</option>{Array.from({ length: 11 }, (_, n) => <option key={n}>{n}</option>)}</select>
-          <select aria-label="Сортировка" value={sort} onChange={event => setSort(event.target.value)}><option value="">Без сортировки</option><option value="PRIORITY">По приоритету</option><option value="DEADLINE">По сроку</option><option value="NAME">По названию</option></select>
-          {sort && <select aria-label="Алгоритм сортировки" value={sortAlgorithm} onChange={event => setSortAlgorithm(event.target.value)}>
-            {['MERGE', 'QUICK', 'INSERTION'].map(key => <option key={key} value={key}>{algorithms[key]}</option>)}
-          </select>}
+      <section className="panel task-tools" aria-labelledby="tasks-heading">
+        <div className="row heading task-tools-header">
+          <h1 id="tasks-heading">Задачи</h1>
+          <div className="row task-tools-actions">
+            <label className="import-action">
+              Импорт CSV / JSON
+              <input type="file" accept=".csv,.json" disabled={busy} onChange={event => {
+                const file = event.target.files[0];
+                if (file) {
+                  const data = new FormData();
+                  data.append('file', file);
+                  mutate('/tasks/import', 'POST', data);
+                }
+                event.target.value = '';
+              }} />
+            </label>
+            <button type="button" onClick={() => setEditor({ task: null })}>+ Новая задача</button>
+          </div>
         </div>
-        <div className="row">
-          <label>Срок от<input type="date" value={deadlineFrom} onChange={event => setDeadlineFrom(event.target.value)} /></label>
-          <label>Срок до<input type="date" value={deadlineTo} onChange={event => setDeadlineTo(event.target.value)} /></label>
-          {(deadlineFrom || deadlineTo) && <button type="button" className="secondary"
-            onClick={() => { setDeadlineFrom(''); setDeadlineTo(''); }}>Сбросить даты</button>}
+        <div className="task-tools-grid">
+          <section className="task-tool" aria-labelledby="search-heading">
+            <h2 id="search-heading">Поиск</h2>
+            <input type="search" aria-label="Поиск по названию" placeholder="Название задачи"
+              value={query} onChange={event => setQuery(event.target.value)} />
+          </section>
+          <section className="task-tool" aria-labelledby="filters-heading">
+            <h2 id="filters-heading">Фильтрация</h2>
+            <div className="task-filter-grid">
+              <label>Статус
+                <select value={status} onChange={event => setStatus(event.target.value)}>
+                  <option value="">Все статусы</option>
+                  {Object.entries(statuses).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
+                </select>
+              </label>
+              <label>Приоритет
+                <select value={priority} onChange={event => setPriority(event.target.value)}>
+                  <option value="">Все приоритеты</option>
+                  {Array.from({ length: 11 }, (_, n) => <option key={n} value={n}>{n}</option>)}
+                </select>
+              </label>
+              <label>Срок от<input type="date" value={deadlineFrom} onChange={event => setDeadlineFrom(event.target.value)} /></label>
+              <label>Срок до<input type="date" value={deadlineTo} onChange={event => setDeadlineTo(event.target.value)} /></label>
+            </div>
+            {(status || priority !== '' || deadlineFrom || deadlineTo) && <button type="button" className="secondary task-filter-reset"
+              onClick={() => { setStatus(''); setPriority(''); setDeadlineFrom(''); setDeadlineTo(''); }}>Сбросить фильтры</button>}
+            {invalidDateRange && <p role="alert">Начальная дата позже конечной. Фильтр по сроку пока не применяется.</p>}
+          </section>
+          <section className="task-tool" aria-labelledby="sort-heading">
+            <h2 id="sort-heading">Сортировка</h2>
+            <select aria-label="Поле сортировки" value={sort} onChange={event => setSort(event.target.value)}>
+              <option value="">Без сортировки</option>
+              <option value="PRIORITY">По приоритету</option>
+              <option value="DEADLINE">По сроку</option>
+              <option value="NAME">По названию</option>
+            </select>
+            {sort && <label>Алгоритм
+              <select value={sortAlgorithm} onChange={event => setSortAlgorithm(event.target.value)}>
+                {['MERGE', 'QUICK', 'INSERTION'].map(key => <option key={key} value={key}>{algorithms[key]}</option>)}
+              </select>
+            </label>}
+          </section>
         </div>
-        {invalidDateRange && <p role="alert">Начальная дата позже конечной. Фильтр по сроку пока не применяется.</p>}
       </section>
       {editor && <TaskForm key={editor.task?.id || 'new'} task={editor.task} onSave={save} onCancel={() => setEditor(null)} />}
       {!tasks.length && <p>Задачи не найдены.</p>}

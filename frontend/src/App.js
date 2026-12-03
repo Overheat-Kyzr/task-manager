@@ -3,6 +3,7 @@ import './App.css';
 
 const statuses = { planned: 'Запланирована', started: 'В работе', completed: 'Выполнена' };
 const algorithms = { BST: 'Дерево поиска (BST)', QUICK: 'Быстрая сортировка', MERGE: 'Слиянием', INSERTION: 'Вставками' };
+const roleLabels = { owner: 'Владелец', editor: 'Редактор', viewer: 'Читатель' };
 
 function deadlineBoundary(day, endOfDay) {
   return new Date(day + (endOfDay ? 'T23:59:59.999' : 'T00:00:00')).toISOString();
@@ -346,6 +347,9 @@ function Workspace({ user, onLogout }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [statusFeedback, setStatusFeedback] = useState(null);
+  const [taskRoles, setTaskRoles] = useState({});
+  const [permissionFeedback, setPermissionFeedback] = useState(null);
+  const [checkingPermission, setCheckingPermission] = useState(null);
   const requestNumber = useRef(0);
   const invalidDateRange = Boolean(deadlineFrom && deadlineTo && deadlineFrom > deadlineTo);
 
@@ -379,6 +383,32 @@ function Workspace({ user, onLogout }) {
     api('/tags').then(setTags).catch(err => setError(err.message));
   }, []);
   useEffect(() => { load().catch(err => setError(err.message)); }, [load]);
+
+  const visibleTaskIds = tab === 'tasks' ? tasks.map(task => task.id).join(',') : '';
+
+  useEffect(() => {
+    if (!visibleTaskIds) return undefined;
+    let active = true;
+    const ids = visibleTaskIds.split(',');
+    let next = 0;
+    // В списке задач нет роли. Читаем участников небольшим числом параллельных запросов.
+    async function readRoles() {
+      while (active && next < ids.length) {
+        const id = ids[next++];
+        try {
+          const members = await api('/tasks/' + id + '/members');
+          const role = members.find(member => member.userId === user.id)?.role;
+          if (active) setTaskRoles(current => ({ ...current, [id]: role }));
+        } catch {
+          // При нажатии на действие можно повторить проверку и показать ошибку.
+        }
+      }
+    }
+    for (let worker = 0; worker < Math.min(4, ids.length); worker++) {
+      readRoles();
+    }
+    return () => { active = false; };
+  }, [visibleTaskIds, user.id]);
 
   // После изменения заново читаем список и карточку с сервера.
   async function mutate(path, method, data) {
@@ -431,21 +461,54 @@ function Workspace({ user, onLogout }) {
     } finally { setBusy(false); }
   }
 
-  async function open(id, edit = false) {
+  async function open(id) {
     setError('');
     try {
       const full = await api('/tasks/' + id);
-      if (edit) {
-        const role = full.members.find(member => member.userId === user.id)?.role;
-        if (role !== 'owner' && role !== 'editor') {
-          setError('Редактировать заметку может её владелец или редактор.');
-          return;
-        }
-        setEditor({ task: full });
-      } else {
-        setDetails(full);
-      }
+      setDetails(full);
     } catch (err) { setError(err.message); }
+  }
+
+  async function runCardAction(task, action) {
+    if (busy || checkingPermission !== null) return;
+    const knownRole = details?.id === task.id
+      ? details.members.find(member => member.userId === user.id)?.role
+      : taskRoles[task.id];
+    setPermissionFeedback(null);
+
+    function showRestriction(role) {
+      if (role === 'viewer') {
+        setPermissionFeedback({ id: task.id, message: 'У тебя роль «Читатель». Эту задачу можно только просматривать.' });
+        return true;
+      }
+      if (action === 'delete' && role === 'editor') {
+        setPermissionFeedback({ id: task.id, message: 'Удалить задачу может только её владелец.' });
+        return true;
+      }
+      return false;
+    }
+
+    if (showRestriction(knownRole)) return;
+    setCheckingPermission(task.id);
+    try {
+      const full = action === 'edit' ? await api('/tasks/' + task.id) : null;
+      const members = full?.members || await api('/tasks/' + task.id + '/members');
+      const role = members.find(member => member.userId === user.id)?.role;
+      setTaskRoles(current => ({ ...current, [task.id]: role }));
+      if (showRestriction(role)) return;
+      if (role !== 'owner' && role !== 'editor') {
+        setPermissionFeedback({ id: task.id, message: 'Не удалось подтвердить права на изменение этой задачи.' });
+        return;
+      }
+      if (action === 'edit') setEditor({ task: full });
+      if (action === 'link') setLinkTask(task);
+      if (action === 'priority' || action === 'deadline') setQuickEdit({ task, field: action });
+      if (action === 'delete' && window.confirm('Удалить задачу?')) {
+        await mutate('/tasks/' + task.id, 'DELETE');
+      }
+    } catch (err) {
+      setPermissionFeedback({ id: task.id, message: err.message });
+    } finally { setCheckingPermission(null); }
   }
 
   async function refreshAfterLink(id) {
@@ -552,20 +615,21 @@ function Workspace({ user, onLogout }) {
       {!tasks.length && <p>Задачи не найдены.</p>}
       {tasks.map(task => {
         const expanded = details?.id === task.id;
-        const role = expanded ? details.members.find(member => member.userId === user.id)?.role : null;
+        const role = expanded ? details.members.find(member => member.userId === user.id)?.role : taskRoles[task.id];
         return <article className="panel stack" key={task.id}>
-          <h2>{task.name}</h2>
           <div className="row">
-            {role === 'viewer' ? <span>Приоритет {task.priority}</span> :
-              <button type="button" className="secondary quick-field" disabled={busy}
+            <h2>{task.name}</h2>
+            {roleLabels[role] && <span className="task-role">Твоя роль: {roleLabels[role]}</span>}
+          </div>
+          <div className="row">
+              <button type="button" className="secondary quick-field" disabled={busy || checkingPermission !== null}
                 aria-label={'Изменить приоритет задачи ' + task.name}
-                onClick={() => setQuickEdit({ task, field: 'priority' })}>Приоритет {task.priority}</button>}
-            {role === 'viewer' ? <span>{task.deadline ? new Date(task.deadline).toLocaleString('ru-RU') : 'Без срока'}</span> :
-              <button type="button" className="secondary quick-field" disabled={busy}
+                onClick={() => runCardAction(task, 'priority')}>Приоритет {task.priority}</button>
+              <button type="button" className="secondary quick-field" disabled={busy || checkingPermission !== null}
                 aria-label={'Изменить срок задачи ' + task.name}
-                onClick={() => setQuickEdit({ task, field: 'deadline' })}>
+                onClick={() => runCardAction(task, 'deadline')}>
                 {task.deadline ? 'Срок: ' + new Date(task.deadline).toLocaleString('ru-RU') : 'Без срока · назначить'}
-              </button>}
+              </button>
           </div>
           <div className="row">
             <span className="status-label">Статус</span>
@@ -585,20 +649,16 @@ function Workspace({ user, onLogout }) {
           </div>
           <div className="row">{task.tags.map(tag => <span className="tag" key={tag.id}>{tag.name}</span>)}</div>
           <div className="row">
-            {role !== 'viewer' && (
-              <button type="button" className="secondary" disabled={busy} onClick={() => setLinkTask(task)}>
-                Связать
-              </button>
-            )}
-            {/* Пока детали закрыты, роль может быть неизвестна. Сервер проверяет права на действие. */}
-            {role !== 'viewer' && <>
-              <button className="secondary" disabled={busy} onClick={() => open(task.id, true)}>Редактировать заметку</button>
-            </>}
-            {(role === 'owner' || !role) && <button className="secondary" disabled={busy} onClick={() => {
-              if (window.confirm('Удалить задачу?')) mutate('/tasks/' + task.id, 'DELETE');
-            }}>Удалить</button>}
+            <button type="button" className="secondary" disabled={busy || checkingPermission !== null}
+              onClick={() => runCardAction(task, 'link')}>Связать</button>
+            <button type="button" className="secondary" disabled={busy || checkingPermission !== null}
+              onClick={() => runCardAction(task, 'edit')}>Редактировать заметку</button>
+            <button type="button" className="secondary" disabled={busy || checkingPermission !== null}
+              onClick={() => runCardAction(task, 'delete')}>Удалить</button>
             <button className="secondary" aria-expanded={expanded} onClick={() => expanded ? setDetails(null) : open(task.id)}>{expanded ? 'Свернуть' : 'Открыть задачу'}</button>
           </div>
+          {checkingPermission === task.id && <p role="status">Проверяю права…</p>}
+          {permissionFeedback?.id === task.id && <p role="alert">{permissionFeedback.message}</p>}
           {expanded && <TaskDetails key={task.id} task={details} tags={tags} user={user} mutate={mutate} busy={busy} />}
         </article>;
       })}

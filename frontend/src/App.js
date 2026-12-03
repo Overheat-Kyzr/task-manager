@@ -4,6 +4,10 @@ import './App.css';
 const statuses = { planned: 'Запланирована', started: 'В работе', completed: 'Выполнена' };
 const algorithms = { BST: 'Дерево поиска (BST)', QUICK: 'Быстрая сортировка', MERGE: 'Слиянием', INSERTION: 'Вставками' };
 
+function BrandLogo() {
+  return <img className="taskflow-logo" src={process.env.PUBLIC_URL + '/taskflow-logo.webp'} alt="" width="44" height="44" />;
+}
+
 // Запросы идут через локальный прокси. Cookie позволяет серверу узнать пользователя.
 async function api(path, method = 'GET', data) {
   const isFile = data instanceof FormData;
@@ -53,7 +57,7 @@ function Auth({ onLogin }) {
   }
 
   return <main className="auth"><form className="panel stack" onSubmit={submit}>
-    <h1>Taskflow</h1>
+    <h1 className="taskflow-brand"><BrandLogo />Taskflow</h1>
     <h2>{register ? 'Регистрация' : 'Вход'}</h2>
     <label>Логин<input name="username" autoComplete="username" maxLength={50} required /></label>
     <label>Пароль<input name="password" type="password" autoComplete={register ? 'new-password' : 'current-password'} minLength={register ? 8 : 4} maxLength={72} required /></label>
@@ -417,7 +421,7 @@ function Workspace({ user, onLogout }) {
   }
 
   return <main className="workspace stack">
-    <header className="row heading"><strong>Taskflow</strong><span>{user.username} · ID {user.id}</span><button className="secondary" onClick={onLogout}>Выйти</button></header>
+    <header className="row heading"><strong className="taskflow-brand"><BrandLogo />Taskflow</strong><span>{user.username} · ID {user.id}</span><button className="secondary" onClick={onLogout}>Выйти</button></header>
     <nav aria-label="Разделы" className="row">{Object.entries({ tasks: 'Задачи', plan: 'Рекомендуемый порядок', top: 'Высший приоритет', stats: 'Статистика' }).map(([key, title]) =>
       <button key={key} aria-pressed={tab === key} className={tab === key ? '' : 'secondary'} onClick={() => setTab(key)}>{title}</button>)}</nav>
     {error && <p role="alert">{error}</p>}

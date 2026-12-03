@@ -4,6 +4,10 @@ import './App.css';
 const statuses = { planned: 'Запланирована', started: 'В работе', completed: 'Выполнена' };
 const algorithms = { BST: 'Дерево поиска (BST)', QUICK: 'Быстрая сортировка', MERGE: 'Слиянием', INSERTION: 'Вставками' };
 
+function deadlineBoundary(day, endOfDay) {
+  return new Date(day + (endOfDay ? 'T23:59:59.999' : 'T00:00:00')).toISOString();
+}
+
 function BrandLogo() {
   return <img className="taskflow-logo" src={process.env.PUBLIC_URL + '/taskflow-logo.webp'} alt="" width="44" height="44" />;
 }
@@ -11,17 +15,23 @@ function BrandLogo() {
 // Запросы идут через локальный прокси. Cookie позволяет серверу узнать пользователя.
 async function api(path, method = 'GET', data) {
   const isFile = data instanceof FormData;
-  const response = await fetch(path, {
-    method,
-    credentials: 'same-origin',
-    headers: { Accept: 'application/json', ...(data && !isFile ? { 'Content-Type': 'application/json' } : {}) },
-    body: isFile ? data : JSON.stringify(data),
-  });
+  let response;
+  try {
+    response = await fetch(path, {
+      method,
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json', ...(data && !isFile ? { 'Content-Type': 'application/json' } : {}) },
+      body: isFile ? data : JSON.stringify(data),
+    });
+  } catch {
+    throw new Error('Нет соединения с сервером. Проверь запуск бэкенда.');
+  }
   const raw = await response.text();
   const json = response.headers.get('content-type')?.includes('application/json');
   const result = raw && json ? JSON.parse(raw) : null;
   if (!response.ok || (raw && !json)) {
-    const error = new Error(result?.message || 'Проверь, запущен ли сервер на порту 8080.');
+    const fields = Object.values(result?.fieldErrors || {}).join(' ');
+    const error = new Error(fields || result?.message || 'Проверь, запущен ли сервер на порту 8080.');
     error.status = response.status;
     error.code = result?.error;
     throw error;
@@ -174,6 +184,7 @@ function TaskDetails({ task, tags, user, mutate, busy }) {
 function Insights({ tab }) {
   const [algorithm, setAlgorithm] = useState('BST');
   const [count, setCount] = useState(5);
+  const [countInput, setCountInput] = useState('5');
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -191,11 +202,20 @@ function Insights({ tab }) {
     <h1>{tab === 'plan' ? 'Рекомендуемый порядок' : tab === 'top' ? 'Высший приоритет' : 'Статистика'}</h1>
     {tab === 'top' && <div className="row">
       <label>Алгоритм<select value={algorithm} onChange={event => setAlgorithm(event.target.value)}>{Object.entries(algorithms).map(([key, title]) => <option key={key} value={key}>{title}</option>)}</select></label>
-      <label>Количество задач<select value={count} onChange={event => setCount(event.target.value)}>{[3, 5, 10, 20].map(n => <option key={n}>{n}</option>)}</select></label>
+      <form className="row" onSubmit={event => { event.preventDefault(); setCount(Number(countInput)); }}>
+        <label>Количество задач<input type="number" min="1" max="2147483647" step="1" required
+          value={countInput} onChange={event => setCountInput(event.target.value)} /></label>
+        <button type="submit">Показать</button>
+      </form>
     </div>}
     {error ? <p role="alert">{error}</p> : !result ? <p>Загружаю…</p> : tab === 'stats'
-      ? <><p>Всего: {result.total} · Выполнено: {result.completed} · В работе: {result.started} · Запланировано: {result.planned}</p><ul>{Object.entries(result.priorityDistribution).map(([priority, total]) => <li key={priority}>Приоритет {priority}: {total}</li>)}</ul></>
-      : result.length ? <ol>{result.map(task => <li key={task.id}>{task.name} · приоритет {task.priority}</li>)}</ol> : <p>Задач пока нет.</p>}
+      ? <><p>Всего: {result.total} · Выполнено: {result.completed} · Не выполнено: {result.started + result.planned} · В работе: {result.started} · Запланировано: {result.planned}</p><ul>{Object.entries(result.priorityDistribution).map(([priority, total]) => <li key={priority}>Приоритет {priority}: {total}</li>)}</ul></>
+      : result.length ? <ol>{result.map(task => <li key={task.id}>
+        {task.name} · приоритет {task.priority}
+        {tab === 'plan' && task.dependencies.length > 0 && <ul>
+          {task.dependencies.map(dep => <li key={dep.id}>Сначала: {dep.name} · {statuses[dep.status]}</li>)}
+        </ul>}
+      </li>)}</ol> : <p>Задач пока нет.</p>}
   </section>;
 }
 
@@ -319,32 +339,40 @@ function Workspace({ user, onLogout }) {
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
   const [priority, setPriority] = useState('');
+  const [deadlineFrom, setDeadlineFrom] = useState('');
+  const [deadlineTo, setDeadlineTo] = useState('');
   const [sort, setSort] = useState('');
   const [sortAlgorithm, setSortAlgorithm] = useState('MERGE');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [statusFeedback, setStatusFeedback] = useState(null);
   const requestNumber = useRef(0);
+  const invalidDateRange = Boolean(deadlineFrom && deadlineTo && deadlineFrom > deadlineTo);
 
   const load = useCallback(async () => {
     const request = ++requestNumber.current;
     const params = new URLSearchParams();
     if (status) params.set('status', status);
     if (priority !== '') params.set('priority', priority);
+    if (!invalidDateRange) {
+      if (deadlineFrom) params.set('deadlineFrom', deadlineBoundary(deadlineFrom, false));
+      if (deadlineTo) params.set('deadlineTo', deadlineBoundary(deadlineTo, true));
+    }
     if (sort) {
       params.set('sortBy', sort);
       params.set('direction', sort === 'PRIORITY' ? 'DESC' : 'ASC');
       params.set('algorithm', sortAlgorithm);
     }
+    const searchParams = new URLSearchParams({ name: query.trim() });
     const requests = [api('/tasks'), params.size ? api('/tasks?' + params) : null,
-      query.trim() ? api('/tasks/search?' + new URLSearchParams({ name: query.trim() })) : null];
+      query.trim() ? api('/tasks/search?' + searchParams) : null];
     const [all, filtered, matches] = await Promise.all(requests);
     // При быстром вводе ответ на предыдущий запрос может прийти последним.
     if (request !== requestNumber.current) return;
     const ids = matches && new Set(matches.map(task => task.id));
     setAllTasks(all);
     setTasks((filtered || all).filter(task => !ids || ids.has(task.id)));
-  }, [status, priority, sort, sortAlgorithm, query]);
+  }, [status, priority, deadlineFrom, deadlineTo, invalidDateRange, sort, sortAlgorithm, query]);
 
   useEffect(() => {
     // Справочник тегов загружается целиком, независимо от фильтров задач.
@@ -473,6 +501,13 @@ function Workspace({ user, onLogout }) {
             {['MERGE', 'QUICK', 'INSERTION'].map(key => <option key={key} value={key}>{algorithms[key]}</option>)}
           </select>}
         </div>
+        <div className="row">
+          <label>Срок от<input type="date" value={deadlineFrom} onChange={event => setDeadlineFrom(event.target.value)} /></label>
+          <label>Срок до<input type="date" value={deadlineTo} onChange={event => setDeadlineTo(event.target.value)} /></label>
+          {(deadlineFrom || deadlineTo) && <button type="button" className="secondary"
+            onClick={() => { setDeadlineFrom(''); setDeadlineTo(''); }}>Сбросить даты</button>}
+        </div>
+        {invalidDateRange && <p role="alert">Начальная дата позже конечной. Фильтр по сроку пока не применяется.</p>}
       </section>
       {editor && <TaskForm key={editor.task?.id || 'new'} task={editor.task} onSave={save} onCancel={() => setEditor(null)} />}
       {!tasks.length && <p>Задачи не найдены.</p>}

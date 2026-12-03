@@ -19,6 +19,7 @@ async function api(path, method = 'GET', data) {
   if (!response.ok || (raw && !json)) {
     const error = new Error(result?.message || 'Проверь, запущен ли сервер на порту 8080.');
     error.status = response.status;
+    error.code = result?.error;
     throw error;
   }
   return result;
@@ -236,7 +237,15 @@ function Workspace({ user, onLogout }) {
         setDetails(await api('/tasks/' + details.id));
       } else if (details) setDetails(null);
       await load();
-    } catch (err) { setError(err.message); }
+    } catch (err) {
+      if (err.code === 'TASK_COMPLETION_BLOCKED') {
+        setError('Сначала выполни задачи, от которых зависит эта задача.');
+      } else if (err.status === 403 && data?.status === 'completed') {
+        setError('Завершить задачу может её владелец или редактор.');
+      } else {
+        setError(err.message);
+      }
+    }
     finally { setBusy(false); }
   }
 
@@ -296,6 +305,16 @@ function Workspace({ user, onLogout }) {
           </p>
           <div className="row">{task.tags.map(tag => <span className="tag" key={tag.id}>{tag.name}</span>)}</div>
           <div className="row">
+            {/* Быстрое завершение использует тот же запрос, что и выбор статуса. */}
+            {task.status !== 'completed' && role !== 'viewer' && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => mutate('/tasks/' + task.id, 'PATCH', { status: 'completed' })}
+              >
+                ✓ Завершить
+              </button>
+            )}
             <button className="secondary" aria-expanded={expanded} onClick={() => expanded ? setDetails(null) : open(task.id)}>{expanded ? 'Свернуть' : 'Открыть задачу'}</button>
             {(role === 'owner' || role === 'editor') && <>
               <select aria-label="Изменить статус" value={task.status} disabled={busy} onChange={event => mutate('/tasks/' + task.id, 'PATCH', { status: event.target.value })}>{Object.entries(statuses).map(([key, title]) => <option key={key} value={key}>{title}</option>)}</select>

@@ -252,6 +252,64 @@ function LinkDialog({ task, allTasks, onClose, onLinked }) {
   </dialog>;
 }
 
+function QuickFieldDialog({ task, field, onClose, onSaved }) {
+  const dialog = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const isPriority = field === 'priority';
+  const title = isPriority ? 'Изменить приоритет' : 'Изменить срок';
+  const deadline = task.deadline ? new Date(task.deadline) : null;
+  const localDeadline = deadline
+    ? new Date(deadline.getTime() - deadline.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+    : '';
+  const initialValue = isPriority ? String(task.priority) : localDeadline;
+  const [value, setValue] = useState(initialValue);
+
+  useEffect(() => {
+    const element = dialog.current;
+    element.showModal();
+    return () => element.close();
+  }, []);
+
+  async function submit(event) {
+    event.preventDefault();
+    if (busy) return;
+    if (value === initialValue) { onClose(); return; }
+    setBusy(true);
+    setError('');
+    try {
+      // PATCH меняет только выбранное поле, пустой срок удаляется через null.
+      const newValue = isPriority ? Number(value) : value ? new Date(value).toISOString() : null;
+      await api('/tasks/' + task.id, 'PATCH', { [field]: newValue });
+    } catch (err) {
+      setError(err.status === 403 ? 'Менять задачу может её владелец или редактор.' : err.message);
+      setBusy(false);
+      return;
+    }
+    onSaved(task.id);
+  }
+
+  return <dialog ref={dialog} className="panel link-dialog" aria-labelledby="quick-field-title"
+    onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
+    <form className="stack" onSubmit={submit}>
+      <h2 id="quick-field-title">{title}</h2>
+      <p>{task.name}</p>
+      {isPriority
+        ? <label>Приоритет от 0 до 10<input type="number" min="0" max="10" step="1" required
+            disabled={busy} value={value} onChange={event => setValue(event.target.value)} /></label>
+        : <label>Дата и время<input type="datetime-local" value={value} disabled={busy}
+            onChange={event => setValue(event.target.value)} /></label>}
+      {!isPriority && value && <div><button type="button" className="secondary" disabled={busy}
+        onClick={() => setValue('')}>Убрать срок</button></div>}
+      {error && <p role="alert">{error}</p>}
+      <div className="row">
+        <button disabled={busy}>{busy ? 'Сохраняю…' : 'Сохранить'}</button>
+        <button type="button" className="secondary" disabled={busy} onClick={onClose}>Отмена</button>
+      </div>
+    </form>
+  </dialog>;
+}
+
 function Workspace({ user, onLogout }) {
   const [tab, setTab] = useState('tasks');
   const [tasks, setTasks] = useState([]);
@@ -259,6 +317,7 @@ function Workspace({ user, onLogout }) {
   const [tags, setTags] = useState([]);
   const [details, setDetails] = useState(null);
   const [linkTask, setLinkTask] = useState(null);
+  const [quickEdit, setQuickEdit] = useState(null);
   const [editor, setEditor] = useState(null);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
@@ -337,6 +396,17 @@ function Workspace({ user, onLogout }) {
     }
   }
 
+  async function refreshAfterQuickEdit(id) {
+    setQuickEdit(null);
+    setError('');
+    try {
+      await load();
+      if (details?.id === id) setDetails(await api('/tasks/' + id));
+    } catch (err) {
+      setError('Изменение сохранено. Не удалось обновить список: ' + err.message);
+    }
+  }
+
   async function save(values) {
     if (editor.task) {
       await api('/tasks/' + editor.task.id, 'PATCH', values);
@@ -376,7 +446,18 @@ function Workspace({ user, onLogout }) {
         const role = expanded ? details.members.find(member => member.userId === user.id)?.role : null;
         return <article className="panel stack" key={task.id}>
           <h2>{task.name}</h2>
-          <p>Приоритет {task.priority} · {task.deadline ? new Date(task.deadline).toLocaleString('ru-RU') : 'Без срока'}</p>
+          <div className="row">
+            {role === 'viewer' ? <span>Приоритет {task.priority}</span> :
+              <button type="button" className="secondary quick-field" disabled={busy}
+                aria-label={'Изменить приоритет задачи ' + task.name}
+                onClick={() => setQuickEdit({ task, field: 'priority' })}>Приоритет {task.priority}</button>}
+            {role === 'viewer' ? <span>{task.deadline ? new Date(task.deadline).toLocaleString('ru-RU') : 'Без срока'}</span> :
+              <button type="button" className="secondary quick-field" disabled={busy}
+                aria-label={'Изменить срок задачи ' + task.name}
+                onClick={() => setQuickEdit({ task, field: 'deadline' })}>
+                {task.deadline ? 'Срок: ' + new Date(task.deadline).toLocaleString('ru-RU') : 'Без срока · назначить'}
+              </button>}
+          </div>
           <p>
             <span className={`task-status task-status-${task.status}`}>
               {statuses[task.status]}
@@ -414,6 +495,8 @@ function Workspace({ user, onLogout }) {
     </>}
     {linkTask && <LinkDialog task={linkTask} allTasks={allTasks}
       onClose={() => setLinkTask(null)} onLinked={refreshAfterLink} />}
+    {quickEdit && <QuickFieldDialog task={quickEdit.task} field={quickEdit.field}
+      onClose={() => setQuickEdit(null)} onSaved={refreshAfterQuickEdit} />}
   </main>;
 }
 

@@ -92,6 +92,12 @@ label { display: grid; gap: 6px; font-weight: 600; }
   gap: 12px;
 }
 
+/* Поля карточки, которые открывают компактное окно редактирования. */
+button.quick-field {
+  padding: 6px 12px;
+  border-radius: 999px;
+}
+
 [role='alert'] { padding: 12px; border: 1px solid #e6a1b9; border-radius: 10px; background: #ffe4ed; color: #811947; }
 @media (max-width: 540px) {
   .workspace { width: calc(100% - 24px); }

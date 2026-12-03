@@ -1,24 +1,24 @@
 /* Палитра и общие размеры интерфейса. */
 :root {
-  color: #48243d;
-  background: #fff1f7;
+  color: #302333;
+  background: #fbf3f7;
   font-size: 17px;
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: #fff1f7; color: #48243d; font-family: 'Segoe UI', sans-serif; }
+body { margin: 0; font-family: 'Segoe UI', sans-serif; line-height: 1.5; }
 button, select, input, textarea { font: inherit; }
 button, input, select, textarea {
-  border: 1px solid #e3a6c5;
+  border: 1px solid #a87b93;
   border-radius: 10px;
   padding: 10px 14px;
   min-height: 44px;
 }
 input, select, textarea { background: #fff; color: inherit; max-width: 100%; }
-button { background: #9e2868; color: #fff; font-weight: 600; cursor: pointer; }
-button:hover:not(:disabled) { background: #7c1c50; }
+button { background: #851f56; color: #fff; font-weight: 600; cursor: pointer; }
+button:hover:not(:disabled) { background: #691542; }
 button:disabled { opacity: .65; cursor: wait; }
-button.secondary { color: #842052; background: #fae2ee; }
-button.secondary:hover:not(:disabled) { background: #f5cce2; }
+button.secondary { color: #652143; background: #fff8fc; }
+button.secondary:hover:not(:disabled) { background: #f5ddeb; }
 :focus-visible { outline: 3px solid #9e2868; outline-offset: 3px; }
 h1, h2, h3, p, ul, ol { margin: 0; }
 h1 { font-size: clamp(28px, 4vw, 40px); }
@@ -38,8 +38,153 @@ label { display: grid; gap: 6px; font-weight: 600; }
 .box li button { margin-left: 8px; }
 .details { margin-top: 4px; }
 .note { white-space: pre-wrap; overflow-wrap: anywhere; }
+.task-role {
+  padding: 3px 10px;
+  border: 1px solid #d5b5c7;
+  border-radius: 999px;
+  background: #f7eaf1;
+  color: #5d2848;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
 .tag { display: inline-flex; align-items: center; gap: 8px; border-radius: 14px; padding: 5px 11px; background: #f8deed; }
 .tag button { padding: 0 10px; }
+
+/* Цветные плашки статусов на карточках задач. */
+.task-status {
+  display: inline-block;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.status-label { font-weight: 600; color: #4b3949; }
+.status-feedback { font-size: 0.94rem; overflow-wrap: anywhere; }
+.status-feedback[role='status'] { color: #205338; }
+
+select.task-status {
+  padding-right: 22px;
+  cursor: pointer;
+}
+
+select.task-status option {
+  color: #48243d;
+  background: #fff;
+}
+
+.task-status-planned {
+  background: #eeeaf1;
+  color: #382d42;
+  border-color: #96869f;
+}
+
+.task-status-started {
+  background: #e0ecff;
+  color: #133c72;
+  border-color: #718fb8;
+}
+
+.task-status-completed {
+  background: #dbf1e4;
+  color: #174b31;
+  border-color: #66937b;
+}
+
+/* Небольшое окно выбора зависимости поверх списка. */
+.link-dialog {
+  width: min(460px, calc(100% - 32px));
+  color: inherit;
+}
+
+.link-dialog::backdrop {
+  background: #48243d60;
+}
+
+/* Форма поверх списка. На узком экране поля располагаются друг под другом. */
+.task-form-dialog {
+  width: min(490px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  overflow: auto;
+  color: inherit;
+}
+
+.task-form-dialog::backdrop {
+  background: #48243d60;
+}
+
+.task-form-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 12px;
+}
+
+/* Поля карточки, которые открывают компактное окно редактирования. */
+button.quick-field {
+  padding: 6px 12px;
+  border-radius: 999px;
+}
+
+.taskflow-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.taskflow-logo {
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+/* Поиск, фильтрация и сортировка в одной панели над списком задач. */
+.task-tools { display: grid; gap: 18px; }
+.task-tools-header { padding-bottom: 16px; border-bottom: 1px solid #efcede; }
+.task-tools-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.task-tool {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 10px;
+  border: 1px solid #efcede;
+  border-radius: 12px;
+  padding: 14px;
+  background: #fff8fc;
+}
+.task-tool h2 { font-size: 18px; }
+.task-tool label { min-width: 0; font-size: 0.88rem; }
+.task-tool input, .task-tool select { width: 100%; min-width: 0; font-size: 0.94rem; }
+.task-filter-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.task-filter-reset { justify-self: start; }
+.import-action {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 9px 14px;
+  border: 1px solid #a87b93;
+  border-radius: 10px;
+  color: #652143;
+  background: #fff8fc;
+}
+.import-action:hover { background: #f5ddeb; }
+.import-action:focus-within { outline: 3px solid #9e2868; outline-offset: 3px; }
+.import-action input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+@media (max-width: 850px) {
+  .task-tools-grid { grid-template-columns: 1fr; }
+}
+
 [role='alert'] { padding: 12px; border: 1px solid #e6a1b9; border-radius: 10px; background: #ffe4ed; color: #811947; }
 @media (max-width: 540px) {
   .workspace { width: calc(100% - 24px); }

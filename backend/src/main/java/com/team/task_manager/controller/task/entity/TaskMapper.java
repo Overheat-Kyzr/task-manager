@@ -1,11 +1,11 @@
 package com.team.task_manager.controller.task.entity;
 
+import com.team.task_manager.controller.tag.entity.response.TagResponse;
 import com.team.task_manager.controller.task.entity.request.CreateTaskRequest;
 import com.team.task_manager.controller.task.entity.request.UpdateTaskRequest;
-import com.team.task_manager.controller.task.entity.response.TaskDetailsResponse;
 import com.team.task_manager.controller.task.entity.response.TaskDependencyResponse;
+import com.team.task_manager.controller.task.entity.response.TaskDetailsResponse;
 import com.team.task_manager.controller.task.entity.response.TaskListItemResponse;
-import com.team.task_manager.controller.tag.entity.response.TagResponse;
 import com.team.task_manager.controller.task.entity.response.TaskMemberResponse;
 import com.team.task_manager.jooq.generated.enums.TaskMemberRole;
 import com.team.task_manager.jooq.generated.enums.TaskStatus;
@@ -34,12 +34,20 @@ public class TaskMapper {
 
     public TaskUpdateDto toUpdateDto(UpdateTaskRequest request) {
         return new TaskUpdateDto(
-                request.name().orElse(null),
-                request.description().orElse(null),
-                request.priority().orElse(null),
-                toDatabaseStatus(request.status().orElse(null)),
-                request.deadline().orElse(null),
-                request.deadline().isPresent()
+                request.name()
+                        .orElse(null),
+                request.description()
+                        .orElse(null),
+                request.priority()
+                        .orElse(null),
+                toDatabaseStatus(
+                        request.status()
+                                .orElse(null)
+                ),
+                request.deadline()
+                        .orElse(null),
+                request.deadline()
+                        .isPresent()
         );
     }
 
@@ -51,15 +59,24 @@ public class TaskMapper {
                 toApiStatus(task.status()),
                 task.deadline(),
                 task.createdAt(),
-                task.dependencies().stream()
-                        .map(dependency -> new TaskDependencyResponse(
-                                dependency.id(),
-                                dependency.name(),
-                                toApiStatus(dependency.status())
-                        ))
+                task.dependencies()
+                        .stream()
+                        .map(
+                                dependency -> new TaskDependencyResponse(
+                                        dependency.id(),
+                                        dependency.name(),
+                                        toApiStatus(dependency.status())
+                                )
+                        )
                         .toList(),
-                task.tags().stream()
-                        .map(tag -> new TagResponse(tag.id(), tag.name()))
+                task.tags()
+                        .stream()
+                        .map(
+                                tag -> new TagResponse(
+                                        tag.id(),
+                                        tag.name()
+                                )
+                        )
                         .toList()
         );
     }
@@ -77,15 +94,24 @@ public class TaskMapper {
                 task.deadline(),
                 task.createdAt(),
                 task.description(),
-                task.dependencies().stream()
-                        .map(dependency -> new TaskDependencyResponse(
-                                dependency.id(),
-                                dependency.name(),
-                                toApiStatus(dependency.status())
-                        ))
+                task.dependencies()
+                        .stream()
+                        .map(
+                                dependency -> new TaskDependencyResponse(
+                                        dependency.id(),
+                                        dependency.name(),
+                                        toApiStatus(dependency.status())
+                                )
+                        )
                         .toList(),
-                task.tags().stream()
-                        .map(tag -> new TagResponse(tag.id(), tag.name()))
+                task.tags()
+                        .stream()
+                        .map(
+                                tag -> new TagResponse(
+                                        tag.id(),
+                                        tag.name()
+                                )
+                        )
                         .toList(),
                 members.stream()
                         .map(this::toMemberResponse)
@@ -97,7 +123,10 @@ public class TaskMapper {
         return new TaskMemberResponse(
                 member.userId(),
                 member.username(),
-                TaskMemberApiRole.valueOf(member.role().getLiteral())
+                TaskMemberApiRole.valueOf(
+                        member.role()
+                                .getLiteral()
+                )
         );
     }
 

@@ -1,8 +1,7 @@
 package com.team.task_manager.repository.user;
 
-import java.util.Optional;
-
 import com.team.task_manager.repository.user.entity.UserDto;
+import java.util.Optional;
 
 public interface UserRepository {
     Optional<UserDto> findById(Long userId);

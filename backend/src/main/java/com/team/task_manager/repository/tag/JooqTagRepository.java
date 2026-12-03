@@ -1,14 +1,13 @@
 package com.team.task_manager.repository.tag;
 
-import java.util.List;
-import java.util.Optional;
+import static com.team.task_manager.jooq.generated.Tables.TAGS;
 
 import com.team.task_manager.repository.tag.entity.TagDto;
+import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Repository;
-
-import static com.team.task_manager.jooq.generated.Tables.TAGS;
 
 @Repository
 @RequiredArgsConstructor
@@ -20,7 +19,12 @@ public class JooqTagRepository implements TagRepository {
         return dsl.select(TAGS.ID, TAGS.NAME)
                 .from(TAGS)
                 .orderBy(TAGS.ID)
-                .fetch(record -> new TagDto(record.get(TAGS.ID), record.get(TAGS.NAME)));
+                .fetch(
+                        record -> new TagDto(
+                                record.get(TAGS.ID),
+                                record.get(TAGS.NAME)
+                        )
+                );
     }
 
     @Override
@@ -28,6 +32,11 @@ public class JooqTagRepository implements TagRepository {
         return dsl.select(TAGS.ID, TAGS.NAME)
                 .from(TAGS)
                 .where(TAGS.ID.eq(tagId))
-                .fetchOptional(record -> new TagDto(record.get(TAGS.ID), record.get(TAGS.NAME)));
+                .fetchOptional(
+                        record -> new TagDto(
+                                record.get(TAGS.ID),
+                                record.get(TAGS.NAME)
+                        )
+                );
     }
 }

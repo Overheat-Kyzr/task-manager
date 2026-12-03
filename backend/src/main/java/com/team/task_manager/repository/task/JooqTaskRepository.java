@@ -1,24 +1,23 @@
 package com.team.task_manager.repository.task;
 
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-
-import com.team.task_manager.repository.tag.entity.TagDto;
-import com.team.task_manager.jooq.generated.tables.records.TasksRecord;
-import com.team.task_manager.repository.task.entity.TaskDependencyDto;
-import com.team.task_manager.repository.task.entity.TaskDto;
-import com.team.task_manager.repository.task.entity.TaskUpdateDto;
-import lombok.RequiredArgsConstructor;
-import org.jooq.DSLContext;
-import org.springframework.stereotype.Repository;
-
-import static com.team.task_manager.jooq.generated.Tables.TASKS;
 import static com.team.task_manager.jooq.generated.Tables.TAGS;
+import static com.team.task_manager.jooq.generated.Tables.TASKS;
 import static com.team.task_manager.jooq.generated.Tables.TASK_DEPENDENCIES;
 import static com.team.task_manager.jooq.generated.Tables.TASK_MEMBERS;
 import static com.team.task_manager.jooq.generated.Tables.TASK_TAGS;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
+
+import com.team.task_manager.jooq.generated.tables.records.TasksRecord;
+import com.team.task_manager.repository.tag.entity.TagDto;
+import com.team.task_manager.repository.task.entity.TaskDependencyDto;
+import com.team.task_manager.repository.task.entity.TaskDto;
+import com.team.task_manager.repository.task.entity.TaskUpdateDto;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import org.jooq.DSLContext;
+import org.springframework.stereotype.Repository;
 
 @Repository
 @RequiredArgsConstructor
@@ -27,8 +26,7 @@ public class JooqTaskRepository implements TaskRepository {
 
     @Override
     public List<TaskDto> findAllByUserId(Long userId) {
-        List<TaskDto> tasks = dsl
-                .select(TASKS.fields())
+        List<TaskDto> tasks = dsl.select(TASKS.fields())
                 .from(TASKS)
                 .join(TASK_MEMBERS)
                 .on(TASK_MEMBERS.TASK_ID.eq(TASKS.ID))
@@ -40,14 +38,12 @@ public class JooqTaskRepository implements TaskRepository {
 
     @Override
     public Optional<TaskDto> findById(Long taskId) {
-        return dsl
-                .select(TASKS.fields())
+        return dsl.select(TASKS.fields())
                 .from(TASKS)
                 .where(TASKS.ID.eq(taskId))
                 .fetchOptional(record -> toDto(record.into(TASKS)))
                 .map(task -> withRelations(List.of(task)).getFirst());
     }
-
 
     @Override
     public TaskDto create(TaskDto task) {
@@ -69,13 +65,18 @@ public class JooqTaskRepository implements TaskRepository {
         if (tasks.isEmpty()) {
             return List.of();
         }
-        var insert = dsl.insertInto(TASKS,
-                TASKS.CREATED_BY_USER_ID, TASKS.NAME, TASKS.DESCRIPTION,
-                TASKS.PRIORITY, TASKS.STATUS, TASKS.DEADLINE);
+        var insert = dsl.insertInto(
+                TASKS, TASKS.CREATED_BY_USER_ID, TASKS.NAME, TASKS.DESCRIPTION, TASKS.PRIORITY,
+                TASKS.STATUS, TASKS.DEADLINE
+        );
         for (TaskDto task : tasks) {
-            insert.values(userId, task.name(), task.description(), task.priority(), task.status(), task.deadline());
+            insert.values(
+                    userId, task.name(), task.description(), task.priority(), task.status(),
+                    task.deadline()
+            );
         }
-        return insert.returningResult(TASKS.ID).fetch(TASKS.ID);
+        return insert.returningResult(TASKS.ID)
+                .fetch(TASKS.ID);
     }
 
     @Override
@@ -90,15 +91,14 @@ public class JooqTaskRepository implements TaskRepository {
 
     @Override
     public List<List<Long>> findAllDependencyEdges() {
-        return dsl.select(
-                        TASK_DEPENDENCIES.TASK_ID,
-                        TASK_DEPENDENCIES.DEPENDS_ON_TASK_ID
-                )
+        return dsl.select(TASK_DEPENDENCIES.TASK_ID, TASK_DEPENDENCIES.DEPENDS_ON_TASK_ID)
                 .from(TASK_DEPENDENCIES)
-                .fetch(record -> List.of(
-                        record.get(TASK_DEPENDENCIES.TASK_ID),
-                        record.get(TASK_DEPENDENCIES.DEPENDS_ON_TASK_ID)
-                ));
+                .fetch(
+                        record -> List.of(
+                                record.get(TASK_DEPENDENCIES.TASK_ID),
+                                record.get(TASK_DEPENDENCIES.DEPENDS_ON_TASK_ID)
+                        )
+                );
     }
 
     @Override
@@ -189,10 +189,11 @@ public class JooqTaskRepository implements TaskRepository {
             query.set(TASKS.DEADLINE, update.deadline());
         }
 
-        return Optional.ofNullable(query
-                        .where(TASKS.ID.eq(taskId))
+        return Optional.ofNullable(
+                query.where(TASKS.ID.eq(taskId))
                         .returning()
-                        .fetchOne())
+                        .fetchOne()
+        )
                 .map(JooqTaskRepository::toDto);
     }
 
@@ -215,15 +216,19 @@ public class JooqTaskRepository implements TaskRepository {
         var dependencyTask = TASKS.as("dependency_task");
         Map<Long, List<TaskDependencyDto>> dependenciesByTaskId = dsl
                 .select(
-                        TASK_DEPENDENCIES.TASK_ID,
-                        dependencyTask.ID,
-                        dependencyTask.NAME,
+                        TASK_DEPENDENCIES.TASK_ID, dependencyTask.ID, dependencyTask.NAME,
                         dependencyTask.STATUS
                 )
                 .from(TASK_DEPENDENCIES)
                 .join(dependencyTask)
                 .on(dependencyTask.ID.eq(TASK_DEPENDENCIES.DEPENDS_ON_TASK_ID))
-                .where(TASK_DEPENDENCIES.TASK_ID.in(tasks.stream().map(TaskDto::id).toList()))
+                .where(
+                        TASK_DEPENDENCIES.TASK_ID.in(
+                                tasks.stream()
+                                        .map(TaskDto::id)
+                                        .toList()
+                        )
+                )
                 .orderBy(TASK_DEPENDENCIES.TASK_ID, dependencyTask.ID)
                 .fetchGroups(
                         TASK_DEPENDENCIES.TASK_ID,
@@ -235,9 +240,11 @@ public class JooqTaskRepository implements TaskRepository {
                 );
 
         return tasks.stream()
-                .map(task -> task.withDependencies(
-                        dependenciesByTaskId.getOrDefault(task.id(), List.of())
-                ))
+                .map(
+                        task -> task.withDependencies(
+                                dependenciesByTaskId.getOrDefault(task.id(), List.of())
+                        )
+                )
                 .toList();
     }
 
@@ -246,16 +253,23 @@ public class JooqTaskRepository implements TaskRepository {
             return tasks;
         }
 
-        Map<Long, List<TagDto>> tagsByTaskId = dsl
-                .select(TASK_TAGS.TASK_ID, TAGS.ID, TAGS.NAME)
+        Map<Long, List<TagDto>> tagsByTaskId = dsl.select(TASK_TAGS.TASK_ID, TAGS.ID, TAGS.NAME)
                 .from(TASK_TAGS)
                 .join(TAGS)
                 .on(TAGS.ID.eq(TASK_TAGS.TAG_ID))
-                .where(TASK_TAGS.TASK_ID.in(tasks.stream().map(TaskDto::id).toList()))
+                .where(
+                        TASK_TAGS.TASK_ID.in(
+                                tasks.stream()
+                                        .map(TaskDto::id)
+                                        .toList()
+                        )
+                )
                 .orderBy(TASK_TAGS.TASK_ID, TAGS.ID)
                 .fetchGroups(
-                        TASK_TAGS.TASK_ID,
-                        record -> new TagDto(record.get(TAGS.ID), record.get(TAGS.NAME))
+                        TASK_TAGS.TASK_ID, record -> new TagDto(
+                                record.get(TAGS.ID),
+                                record.get(TAGS.NAME)
+                        )
                 );
 
         return tasks.stream()

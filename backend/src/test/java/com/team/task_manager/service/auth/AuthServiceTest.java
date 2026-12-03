@@ -1,69 +1,75 @@
 package com.team.task_manager.service.auth;
 
-import java.time.OffsetDateTime;
-import java.util.Optional;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 import com.team.task_manager.controller.error.exception.auth.UsernameAlreadyExistsException;
 import com.team.task_manager.repository.user.UserRepository;
 import com.team.task_manager.repository.user.entity.UserDto;
 import com.team.task_manager.service.security.auth.AuthService;
 import com.team.task_manager.service.security.auth.entity.CredentialsDto;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
 class AuthServiceTest {
+    private final UserRepository repository = mock(UserRepository.class);
+    private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
+    private final AuthService service = new AuthService(
+            repository,
+            encoder
+    );
 
+    // Проверяет регистрацию с хешем вместо открытого пароля
     @Test
-    void hashesPasswordWhenRegisteringUser() {
-        RecordingUserRepository repository = new RecordingUserRepository();
-        AuthService service = new AuthService(repository, new BCryptPasswordEncoder());
+    void registersUserWithHashedPassword() {
+        UserDto savedUser = new UserDto(
+                1L,
+                "egor",
+                "hash",
+                null
+        );
+        when(repository.create(eq("egor"), anyString())).thenReturn(savedUser);
 
-        UserDto user = service.register(new CredentialsDto("egor", "password123"));
+        UserDto result = service.register(
+                new CredentialsDto(
+                        "egor",
+                        "password123"
+                )
+        );
 
-        assertEquals("egor", user.username());
-        assertNotEquals("password123", repository.passwordHash);
-        assertTrue(new BCryptPasswordEncoder().matches("password123", repository.passwordHash));
+        ArgumentCaptor<String> passwordHash = ArgumentCaptor.forClass(String.class);
+        verify(repository).create(eq("egor"), passwordHash.capture());
+        assertEquals(savedUser, result);
+        assertNotEquals("password123", passwordHash.getValue());
+        assertTrue(encoder.matches("password123", passwordHash.getValue()));
     }
 
+    // Проверяет запрет регистрации занятого имени пользователя
     @Test
     void rejectsDuplicateUsername() {
-        RecordingUserRepository repository = new RecordingUserRepository();
-        repository.user = Optional.of(user("hash"));
-        AuthService service = new AuthService(repository, new BCryptPasswordEncoder());
+        when(repository.findByUsername("egor")).thenReturn(
+                Optional.of(
+                        new UserDto(
+                                1L,
+                                "egor",
+                                "hash",
+                                null
+                        )
+                )
+        );
 
         assertThrows(
                 UsernameAlreadyExistsException.class,
-                () -> service.register(new CredentialsDto("egor", "password123"))
+                () -> service.register(
+                        new CredentialsDto(
+                                "egor",
+                                "password123"
+                        )
+                )
         );
-    }
-
-    private static UserDto user(String passwordHash) {
-        return new UserDto(1L, "egor", passwordHash, OffsetDateTime.now());
-    }
-
-    private static final class RecordingUserRepository implements UserRepository {
-        private Optional<UserDto> user = Optional.empty();
-        private String passwordHash;
-
-        @Override
-        public Optional<UserDto> findById(Long userId) {
-            return user;
-        }
-
-        @Override
-        public Optional<UserDto> findByUsername(String username) {
-            return user;
-        }
-
-        @Override
-        public UserDto create(String username, String passwordHash) {
-            this.passwordHash = passwordHash;
-            return new UserDto(1L, username, passwordHash, OffsetDateTime.now());
-        }
+        verify(repository, never()).create(anyString(), anyString());
     }
 }

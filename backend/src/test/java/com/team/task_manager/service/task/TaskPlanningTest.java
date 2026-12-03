@@ -1,0 +1,248 @@
+package com.team.task_manager.service.task;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import com.team.task_manager.controller.error.exception.task.TaskDependencyCycleException;
+import com.team.task_manager.jooq.generated.enums.TaskStatus;
+import com.team.task_manager.repository.task.TaskRepository;
+import com.team.task_manager.repository.task.entity.TaskDependencyDto;
+import com.team.task_manager.repository.task.entity.TaskDto;
+import com.team.task_manager.service.tag.TagService;
+import com.team.task_manager.service.task.entity.sort.TopNAlgorithm;
+import java.time.OffsetDateTime;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class TaskPlanningTest {
+    private final TaskRepository repository = mock(TaskRepository.class);
+    private final TaskService service = new TaskService(
+            repository,
+            mock(TagService.class),
+            mock(TaskMemberService.class),
+            new TaskFilter(),
+            new TaskSorter()
+    );
+
+    // Проверяет выдачу N задач с наибольшим приоритетом
+    @Test
+    void topNReturnsHighestPriorities() {
+        TaskDto low = task(1L, 1);
+        TaskDto high = task(2L, 10);
+        TaskDto medium = task(3L, 5);
+        when(repository.findAllByUserId(10L)).thenReturn(List.of(low, high, medium));
+
+        assertEquals(
+                List.of(high, medium), service.getTopNPriorityTasks(10L, 2, TopNAlgorithm.BST)
+        );
+    }
+
+    // Проверяет одинаковый порядок Top N для дерева и трёх сортировок
+    @Test
+    void allTopNAlgorithmsUseSameOrder() {
+        OffsetDateTime deadline = OffsetDateTime.parse("2026-12-10T12:00:00Z");
+        TaskDto withoutDeadline = task(1L, 5);
+        TaskDto withDeadline = new TaskDto(
+                2L,
+                10L,
+                "Task",
+                "",
+                5,
+                TaskStatus.planned,
+                deadline,
+                null,
+                null
+        );
+        TaskDto sameDeadline = new TaskDto(
+                3L,
+                10L,
+                "Task",
+                "",
+                5,
+                TaskStatus.planned,
+                deadline,
+                null,
+                null
+        );
+        when(repository.findAllByUserId(10L))
+                .thenReturn(List.of(withoutDeadline, sameDeadline, withDeadline));
+        List<TaskDto> expected = List.of(withDeadline, sameDeadline, withoutDeadline);
+
+        assertEquals(expected, service.getTopNPriorityTasks(10L, 10, TopNAlgorithm.BST));
+        assertEquals(expected, service.getTopNPriorityTasks(10L, 10, TopNAlgorithm.QUICK));
+        assertEquals(expected, service.getTopNPriorityTasks(10L, 10, TopNAlgorithm.MERGE));
+        assertEquals(expected, service.getTopNPriorityTasks(10L, 10, TopNAlgorithm.INSERTION));
+    }
+
+    // Проверяет, что зависимость идёт раньше задачи независимо от приоритета
+    @Test
+    void recommendationsRespectDependenciesBeforePriority() {
+        TaskDto dependency = task(1L, 1);
+        TaskDto dependent = task(2L, 10).withDependencies(
+                List.of(
+                        new TaskDependencyDto(
+                                1L,
+                                "Dependency",
+                                TaskStatus.planned
+                        )
+                )
+        );
+        TaskDto independent = task(3L, 5);
+        when(repository.findAllByUserId(10L))
+                .thenReturn(List.of(dependent, dependency, independent));
+
+        assertEquals(List.of(independent, dependency, dependent), service.getRecommendedOrder(10L));
+    }
+
+    // Проверяет выбор открывшейся задачи с высоким приоритетом на следующем шаге
+    @Test
+    void newlyAvailableHighPriorityTaskGoesNext() {
+        TaskDto dependency = task(1L, 5);
+        TaskDto dependent = task(2L, 10).withDependencies(
+                List.of(
+                        new TaskDependencyDto(
+                                1L,
+                                "Dependency",
+                                TaskStatus.planned
+                        )
+                )
+        );
+        TaskDto independent = task(3L, 1);
+        when(repository.findAllByUserId(10L))
+                .thenReturn(List.of(dependent, independent, dependency));
+
+        assertEquals(List.of(dependency, dependent, independent), service.getRecommendedOrder(10L));
+    }
+
+    // Проверяет исключение завершённых задач из рекомендаций
+    @Test
+    void recommendationsExcludeCompletedTasks() {
+        TaskDto completed = new TaskDto(
+                1L,
+                10L,
+                "Done",
+                "",
+                10,
+                TaskStatus.completed,
+                null,
+                null,
+                null
+        );
+        TaskDto active = task(2L, 1);
+        when(repository.findAllByUserId(10L)).thenReturn(List.of(completed, active));
+
+        assertEquals(List.of(active), service.getRecommendedOrder(10L));
+    }
+
+    // Проверяет блокировку задачи и её потомка скрытой невыполненной зависимостью
+    @Test
+    void hiddenUnfinishedDependencyBlocksTaskAndItsDependent() {
+        TaskDto blocked = task(1L, 10).withDependencies(
+                List.of(
+                        new TaskDependencyDto(
+                                999L,
+                                "Hidden",
+                                TaskStatus.started
+                        )
+                )
+        );
+        TaskDto dependent = task(2L, 5).withDependencies(
+                List.of(
+                        new TaskDependencyDto(
+                                1L,
+                                "Blocked",
+                                TaskStatus.planned
+                        )
+                )
+        );
+        TaskDto independent = task(3L, 1);
+        when(repository.findAllByUserId(10L)).thenReturn(List.of(blocked, dependent, independent));
+
+        assertEquals(List.of(independent), service.getRecommendedOrder(10L));
+    }
+
+    // Проверяет отсутствие блокировки при завершённой скрытой зависимости
+    @Test
+    void completedHiddenDependencyDoesNotBlockTask() {
+        TaskDto active = task(1L, 5).withDependencies(
+                List.of(
+                        new TaskDependencyDto(
+                                999L,
+                                "Hidden",
+                                TaskStatus.completed
+                        )
+                )
+        );
+        when(repository.findAllByUserId(10L)).thenReturn(List.of(active));
+
+        assertEquals(List.of(active), service.getRecommendedOrder(10L));
+    }
+
+    // Проверяет исключение при цикле в рекомендациях
+    @Test
+    void rejectsCycleInRecommendations() {
+        TaskDto first = task(1L, 5).withDependencies(
+                List.of(
+                        new TaskDependencyDto(
+                                2L,
+                                "Second",
+                                TaskStatus.planned
+                        )
+                )
+        );
+        TaskDto second = task(2L, 5).withDependencies(
+                List.of(
+                        new TaskDependencyDto(
+                                1L,
+                                "First",
+                                TaskStatus.planned
+                        )
+                )
+        );
+        when(repository.findAllByUserId(10L)).thenReturn(List.of(first, second));
+
+        assertThrows(TaskDependencyCycleException.class, () -> service.getRecommendedOrder(10L));
+    }
+
+    // Проверяет пустые рекомендации и Top N при отсутствии задач
+    @Test
+    void emptyTaskListGivesEmptyRecommendationsAndTopN() {
+        when(repository.findAllByUserId(10L)).thenReturn(List.of());
+
+        assertEquals(List.of(), service.getRecommendedOrder(10L));
+        assertEquals(List.of(), service.getTopNPriorityTasks(10L, 3, TopNAlgorithm.BST));
+    }
+
+    // Проверяет поиск по названию среди задач пользователя
+    @Test
+    void searchesUserTasksByName() {
+        TaskDto report = new TaskDto(
+                1L,
+                10L,
+                "Подготовить отчёт",
+                "",
+                5,
+                TaskStatus.planned,
+                null,
+                null,
+                null
+        );
+        when(repository.findAllByUserId(10L)).thenReturn(List.of(report, task(2L, 5)));
+
+        assertEquals(List.of(report), service.searchTasksByName(10L, "отч"));
+    }
+
+    private static TaskDto task(Long id, int priority) {
+        return new TaskDto(
+                id,
+                10L,
+                "Task",
+                "",
+                priority,
+                TaskStatus.planned,
+                null,
+                null,
+                null
+        );
+    }
+}

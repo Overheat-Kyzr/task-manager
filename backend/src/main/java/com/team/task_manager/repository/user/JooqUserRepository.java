@@ -1,14 +1,13 @@
 package com.team.task_manager.repository.user;
 
-import java.util.Optional;
+import static com.team.task_manager.jooq.generated.Tables.USERS;
 
 import com.team.task_manager.jooq.generated.tables.records.UsersRecord;
 import com.team.task_manager.repository.user.entity.UserDto;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Repository;
-
-import static com.team.task_manager.jooq.generated.Tables.USERS;
 
 @Repository
 @RequiredArgsConstructor

@@ -1,7 +1,5 @@
 package com.team.task_manager.service.task;
 
-import java.util.List;
-
 import com.team.task_manager.controller.error.exception.task.InvalidTaskMemberRoleException;
 import com.team.task_manager.controller.error.exception.task.TaskAccessDeniedException;
 import com.team.task_manager.controller.error.exception.task.TaskMemberAlreadyExistsException;
@@ -14,6 +12,7 @@ import com.team.task_manager.repository.task.entity.TaskMemberDto;
 import com.team.task_manager.repository.task.member.TaskMemberRepository;
 import com.team.task_manager.repository.user.UserRepository;
 import com.team.task_manager.repository.user.entity.UserDto;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -69,8 +68,12 @@ public class TaskMemberService {
 
         UserDto user = userRepository.findById(userId)
                 .orElseThrow(() -> new UserNotFoundException(userId));
-        if (taskMemberRepository.findRole(taskId, user.id()).isPresent()) {
-            throw new TaskMemberAlreadyExistsException(taskId, user.id());
+        if (taskMemberRepository.findRole(taskId, user.id())
+                .isPresent()) {
+            throw new TaskMemberAlreadyExistsException(
+                    taskId,
+                    user.id()
+            );
         }
 
         taskMemberRepository.add(taskId, user.id(), role);
@@ -82,13 +85,21 @@ public class TaskMemberService {
         requireAssignableRole(role);
 
         TaskMemberRole currentRole = taskMemberRepository.findRole(taskId, userId)
-                .orElseThrow(() -> new TaskMemberNotFoundException(taskId, userId));
+                .orElseThrow(
+                        () -> new TaskMemberNotFoundException(
+                                taskId,
+                                userId
+                        )
+                );
         if (currentRole == TaskMemberRole.owner) {
             throw new InvalidTaskMemberRoleException();
         }
 
         if (!taskMemberRepository.updateRole(taskId, userId, role)) {
-            throw new TaskMemberNotFoundException(taskId, userId);
+            throw new TaskMemberNotFoundException(
+                    taskId,
+                    userId
+            );
         }
     }
 
@@ -97,13 +108,21 @@ public class TaskMemberService {
         requireTaskOwner(taskId, currentUserId);
 
         TaskMemberRole currentRole = taskMemberRepository.findRole(taskId, userId)
-                .orElseThrow(() -> new TaskMemberNotFoundException(taskId, userId));
+                .orElseThrow(
+                        () -> new TaskMemberNotFoundException(
+                                taskId,
+                                userId
+                        )
+                );
         if (currentRole == TaskMemberRole.owner) {
             throw new InvalidTaskMemberRoleException();
         }
 
         if (!taskMemberRepository.delete(taskId, userId)) {
-            throw new TaskMemberNotFoundException(taskId, userId);
+            throw new TaskMemberNotFoundException(
+                    taskId,
+                    userId
+            );
         }
     }
 

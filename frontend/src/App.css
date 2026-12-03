@@ -40,6 +40,30 @@ label { display: grid; gap: 6px; font-weight: 600; }
 .note { white-space: pre-wrap; overflow-wrap: anywhere; }
 .tag { display: inline-flex; align-items: center; gap: 8px; border-radius: 14px; padding: 5px 11px; background: #f8deed; }
 .tag button { padding: 0 10px; }
+
+/* Цветные плашки статусов на карточках задач. */
+.task-status {
+  display: inline-block;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.task-status-planned {
+  background: #e9e9ee;
+  color: #44444f;
+}
+
+.task-status-started {
+  background: #dceaff;
+  color: #184581;
+}
+
+.task-status-completed {
+  background: #d9f3e3;
+  color: #195c36;
+}
+
 [role='alert'] { padding: 12px; border: 1px solid #e6a1b9; border-radius: 10px; background: #ffe4ed; color: #811947; }
 @media (max-width: 540px) {
   .workspace { width: calc(100% - 24px); }

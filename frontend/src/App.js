@@ -288,7 +288,12 @@ function Workspace({ user, onLogout }) {
         const role = expanded ? details.members.find(member => member.userId === user.id)?.role : null;
         return <article className="panel stack" key={task.id}>
           <h2>{task.name}</h2>
-          <p>Приоритет {task.priority} · {task.deadline ? new Date(task.deadline).toLocaleString('ru-RU') : 'Без срока'} · {statuses[task.status]}</p>
+          <p>Приоритет {task.priority} · {task.deadline ? new Date(task.deadline).toLocaleString('ru-RU') : 'Без срока'}</p>
+          <p>
+            <span className={`task-status task-status-${task.status}`}>
+              {statuses[task.status]}
+            </span>
+          </p>
           <div className="row">{task.tags.map(tag => <span className="tag" key={tag.id}>{tag.name}</span>)}</div>
           <div className="row">
             <button className="secondary" aria-expanded={expanded} onClick={() => expanded ? setDetails(null) : open(task.id)}>{expanded ? 'Свернуть' : 'Открыть задачу'}</button>

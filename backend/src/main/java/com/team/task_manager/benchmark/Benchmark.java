@@ -7,8 +7,6 @@ import com.team.task_manager.service.task.entity.sort.SortDirection;
 import com.team.task_manager.service.task.entity.sort.TaskSortField;
 import com.team.task_manager.service.algorithm.tree.BinarySearchTree;
 import com.team.task_manager.service.algorithm.tree.TaskPrefixTree;
-import com.team.task_manager.service.algorithm.search.LinearSearch;
-import com.team.task_manager.service.algorithm.search.BinarySearch;
 import com.team.task_manager.jooq.generated.enums.TaskStatus;
 
 import java.util.List;
@@ -26,41 +24,47 @@ public class Benchmark {
             System.out.println("\n--------------------------------------------------");
             System.out.println("Размер входных данных: " + size + " задач");
             System.out.println("--------------------------------------------------");
-            
-            List<TaskDto> randomTasks = generateTasks(size, "random");
 
-            System.out.println("Сортировки");
+            System.out.println("\n--- Набор данных: Случайный ---");
+            List<TaskDto> randomTasks = generateTasks(size, false, false);
             benchmarkSort(randomTasks);
+            List<TaskDto> sortTopN = benchmarkTopNBySort(randomTasks);
+            List<TaskDto> bstTopN = benchmarkTopNByBST(randomTasks);
+            checkTopNMatch(sortTopN, bstTopN);
 
-            System.out.println("Top-N через сортировку");
-            benchmarkTopNBySort(randomTasks);
+            System.out.println("\n--- Набор данных: Отсортированный ---");
+            List<TaskDto> sortedTasks = generateTasks(size, true, false);
+            benchmarkSort(sortedTasks);
+            benchmarkTopNByBST(sortedTasks);
 
-            System.out.println("Top-N через BST");
-            benchmarkTopNByBST(randomTasks);
+            System.out.println("\n--- Набор данных: Одинаковые приоритеты ---");
+            List<TaskDto> identicalTasks = generateTasks(size, false, true);
+            benchmarkSort(identicalTasks);
+            benchmarkTopNByBST(identicalTasks);
 
-            System.out.println("Поиск по названию");
-            benchmarkSearch(randomTasks, "Task 52");
+            System.out.println("\n--- Алгоритмы поиска ---");
+            benchmarkSearch(randomTasks);
         }
     }
 
     private static void benchmarkSort(List<TaskDto> tasks) {
         TaskSorter sorter = new TaskSorter();
 
-        runAndPrint("QuickSort", () -> 
+        runAndCheck("QuickSort", tasks, () -> 
             sorter.sort(tasks,
                         SortAlgorithm.QUICK,
                         TaskSortField.PRIORITY,
                         SortDirection.DESC
         ));
 
-        runAndPrint("MergeSort", () -> 
+        runAndCheck("MergeSort", tasks, () -> 
             sorter.sort(tasks,
                         SortAlgorithm.MERGE,
                         TaskSortField.PRIORITY,
                         SortDirection.DESC
         ));
 
-        runAndPrint("InsertionSort", () -> 
+        runAndCheck("InsertionSort", tasks, () -> 
             sorter.sort(tasks,
                         SortAlgorithm.INSERTION,
                         TaskSortField.PRIORITY,
@@ -68,18 +72,22 @@ public class Benchmark {
         ));
     }
 
-    private static void benchmarkTopNBySort(List<TaskDto> tasks) {
+    private static List<TaskDto> benchmarkTopNBySort(List<TaskDto> tasks) {
         TaskSorter sorter = new TaskSorter();
-        runAndPrint("Top-N (QuickSort)", () -> {
-            List<TaskDto> sorted = sorter.sort(tasks,
-                                               SortAlgorithm.QUICK,
-                                               TaskSortField.PRIORITY,
-                                               SortDirection.DESC);
-            sorted.subList(0, Math.min(TOP_N, sorted.size()));
-        });
+        long start = System.nanoTime();
+        List<TaskDto> sorted = sorter.sort(tasks,
+                                           SortAlgorithm.QUICK,
+                                           TaskSortField.PRIORITY,
+                                           SortDirection.DESC);
+        List<TaskDto> topN = sorted.subList(0, Math.min(TOP_N, sorted.size()));
+        long end = System.nanoTime();
+
+        System.out.printf("  %-25s: %6.2f мс%n", "Top-N (QuickSort)", (end - start) / 1_000_000.0);
+
+        return new ArrayList<>(topN);
     }
 
-    private static void benchmarkTopNByBST(List<TaskDto> tasks) {
+    private static List<TaskDto> benchmarkTopNByBST(List<TaskDto> tasks) {
         Comparator<TaskDto> bstComparator = Comparator
                 .comparing(TaskDto::priority, Comparator.nullsFirst(Comparator.naturalOrder()))
                 .thenComparing(TaskDto::deadline, Comparator.nullsFirst(Comparator.reverseOrder()))
@@ -93,47 +101,107 @@ public class Benchmark {
         long endInsert = System.nanoTime();
 
         long startSearch = System.nanoTime();
-        bst.getTopN(TOP_N);
+        List<TaskDto> topN = bst.getTopN(TOP_N);
         long endSearch = System.nanoTime();
 
         System.out.printf("Вставка: %6.2f мс | Выборка Top-%d: %6.2f мс%n", 
                 (endInsert - startInsert) / 1_000_000.0, 
                 TOP_N,
                 (endSearch - startSearch) / 1_000_000.0);
+        
+        return topN;
     }
 
-    private static void benchmarkSearch(List<TaskDto> tasks, String query) {
-        runAndPrint("LinearSearch", () -> LinearSearch.search(tasks, query));
-
-        TaskSorter sorter = new TaskSorter();
-        List<TaskDto> sorted = sorter.sort(tasks,
-                                               SortAlgorithm.QUICK,
-                                               TaskSortField.NAME,
-                                               SortDirection.ASC);
-        runAndPrint("BinarySearch", () -> BinarySearch.search(sorted, query));
-
+    private static void benchmarkSearch(List<TaskDto> tasks) {
         TaskPrefixTree trie = new TaskPrefixTree();
+
+        long startBuild = System.nanoTime();
         for (TaskDto task : tasks) trie.insert(task);
-        runAndPrint("PrefixTree", () -> trie.search(query));
+        long endBuild = System.nanoTime();
+
+        System.out.printf("  %-25s: %6.2f мс%n", "PrefixTree (Построение)",
+                         (endBuild - startBuild) / 1_000_000.0);
+        
+        String existQuery = "Task " + (tasks.size() / 2); 
+        String missingQuery = "Task 100000"; 
+        String prefixQuery = "Task"; 
+
+
+        long startSearch = System.nanoTime();
+        trie.search(existQuery);
+        long endSearch = System.nanoTime();
+        long maxTime = (endSearch - startSearch);
+        System.out.printf("  %-25s: %6.2f мс%n", "PrefixTree (Поиск существующего)",
+                         (endSearch - startSearch) / 1_000_000.0);
+        
+        startSearch = System.nanoTime();
+        trie.search(missingQuery);
+        endSearch = System.nanoTime();
+        if (maxTime < (endSearch - startSearch)) maxTime = (endSearch - startSearch);
+        System.out.printf("  %-25s: %6.2f мс%n", "PrefixTree (Поиск отсутсвующего)",
+                         (endSearch - startSearch) / 1_000_000.0);
+        
+        startSearch = System.nanoTime();
+        trie.search(prefixQuery);
+        endSearch = System.nanoTime();
+        if (maxTime < (endSearch - startSearch)) maxTime = (endSearch - startSearch);
+        System.out.printf("  %-25s: %6.2f мс%n", "PrefixTree (Поиск префикса)",
+                         (endSearch - startSearch) / 1_000_000.0);
+        
+        
+        System.out.printf("  %-25s: %6.2f мс%n", "PrefixTree (ОБЩЕЕ время)",
+                         ((endBuild - startBuild) + maxTime) / 1_000_000.0);
     }
 
-    private static void runAndPrint(String name, Runnable action) {
+    private static void runAndCheck(String name, List<TaskDto> originalTasks, java.util.function.Supplier<List<TaskDto>> action) {
         long start = System.nanoTime();
-        action.run();
+        List<TaskDto> result = action.get();
         long end = System.nanoTime();
+
+        if (result.size() != originalTasks.size()) {
+            System.err.println("ОШИБКА: " + name + " потерял элементы! Было " + originalTasks.size() + ", стало " + result.size());
+        }
+
+        for (int i = 0; i < result.size() - 1; i ++) {
+            if (result.get(i).priority() < result.get(i + 1).priority()) {
+                System.err.println("ОШИБКА: " + name + " вернул неправильный порядок!");
+                break;
+            }
+        }
+
         System.out.printf("%s: %6.2f мс%n", name, (end - start) / 1_000_000.0);
     }
 
-    private static List<TaskDto> generateTasks(int count, String type) {
+    private static void checkTopNMatch(List<TaskDto> sortTopN, List<TaskDto> bstTopN) {
+        if (sortTopN.size() != bstTopN.size()) {
+            System.err.println("ОШИБКА Top-N: разный размер!");
+            return;
+        }
+
+        for (int i = 0; i < sortTopN.size(); i++) {
+            if (!sortTopN.get(i).id().equals(bstTopN.get(i).id())) {
+                System.err.println("ОШИБКА Top-N: результаты Sort и BST не совпадают на индексе " + i);
+                break;
+            }
+        }
+    }
+
+    private static List<TaskDto> generateTasks(int count, boolean isSorted, boolean isIdentical) {
         List<TaskDto> tasks = new ArrayList<>();
         Random random = new Random(42);
         OffsetDateTime now = OffsetDateTime.now();
 
         for (int i = 0; i < count; i++) {
-            int priority = random.nextInt(11);
+            int priority;
+            OffsetDateTime deadline = now.plusDays(random.nextInt(30));
             
-            if (type.equals("sorted")) {
-                priority = i; 
+            if (isIdentical) {
+                priority = 5;
+                deadline = now;
+            } else if (isSorted) {
+                priority = i % 11;
+            } else {
+                priority = random.nextInt(11);
             }
 
             TaskDto task = new TaskDto(
@@ -142,8 +210,8 @@ public class Benchmark {
                     "Task " + i,
                     "Description",
                     priority,
-                    TaskStatus.todo,
-                    now.plusDays(random.nextInt(30)),
+                    TaskStatus.planned,
+                    deadline,
                     now,
                     now,
                     List.of()

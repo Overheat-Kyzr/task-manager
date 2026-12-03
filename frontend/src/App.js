@@ -66,10 +66,19 @@ function Auth({ onLogin }) {
 }
 
 function TaskForm({ task, onSave, onCancel }) {
+  const dialog = useRef(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const deadline = task?.deadline ? new Date(task.deadline) : null;
   const localDeadline = deadline ? new Date(deadline.getTime() - deadline.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '';
+
+  // showModal переносит фокус в форму и блокирует взаимодействие со списком за окном.
+  useEffect(() => {
+    const element = dialog.current;
+    element.showModal();
+    return () => element.close();
+  }, []);
+
   async function submit(event) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -88,15 +97,23 @@ function TaskForm({ task, onSave, onCancel }) {
     setError('');
     try { await onSave(changes); } catch (err) { setError(err.message); } finally { setBusy(false); }
   }
-  return <form className="panel stack" onSubmit={submit}>
-    <h2>{task ? 'Редактирование заметки' : 'Новая задача'}</h2>
-    <label>Название<input name="name" defaultValue={task?.name} maxLength={255} required /></label>
-    <label>Текст заметки<textarea name="description" defaultValue={task?.description} maxLength={5000} rows={4} /></label>
-    <label>Приоритет<input name="priority" type="number" min="0" max="10" defaultValue={task?.priority ?? 5} required /></label>
-    <label>Срок<input name="deadline" type="datetime-local" defaultValue={localDeadline} /></label>
-    {error && <p role="alert">{error}</p>}
-    <div className="row"><button disabled={busy}>Сохранить</button><button disabled={busy} type="button" className="secondary" onClick={onCancel}>Отмена</button></div>
-  </form>;
+  return <dialog ref={dialog} className="panel task-form-dialog" aria-labelledby="task-form-title"
+    onCancel={event => { event.preventDefault(); if (!busy) onCancel(); }}>
+    <form className="stack" onSubmit={submit}>
+      <h2 id="task-form-title">{task ? 'Редактирование заметки' : 'Новая задача'}</h2>
+      <label>Название<input name="name" defaultValue={task?.name} maxLength={255} required /></label>
+      <label>Текст заметки<textarea name="description" defaultValue={task?.description} maxLength={5000} rows={3} /></label>
+      <div className="task-form-fields">
+        <label>Приоритет<input name="priority" type="number" min="0" max="10" defaultValue={task?.priority ?? 5} required /></label>
+        <label>Срок<input name="deadline" type="datetime-local" defaultValue={localDeadline} /></label>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      <div className="row">
+        <button disabled={busy}>{busy ? 'Сохраняю…' : 'Сохранить'}</button>
+        <button disabled={busy} type="button" className="secondary" onClick={onCancel}>Отмена</button>
+      </div>
+    </form>
+  </dialog>;
 }
 
 function TaskDetails({ task, allTasks, tags, user, mutate, busy }) {

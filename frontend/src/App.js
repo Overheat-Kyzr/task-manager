@@ -73,8 +73,6 @@ function TaskForm({ task, onSave, onCancel }) {
   const dialog = useRef(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const deadline = task?.deadline ? new Date(task.deadline) : null;
-  const localDeadline = deadline ? new Date(deadline.getTime() - deadline.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '';
 
   // showModal переносит фокус в форму и блокирует взаимодействие со списком за окном.
   useEffect(() => {
@@ -88,15 +86,15 @@ function TaskForm({ task, onSave, onCancel }) {
     const form = new FormData(event.currentTarget);
     const name = form.get('name').trim();
     if (!name) { setError('Введи название задачи.'); return; }
-    const values = {
-      name, description: form.get('description'), priority: Number(form.get('priority')),
-      deadline: form.get('deadline') ? new Date(form.get('deadline')).toISOString() : null,
-    };
+    const values = { name, description: form.get('description') };
+    if (!task) {
+      values.priority = Number(form.get('priority'));
+      values.deadline = form.get('deadline') ? new Date(form.get('deadline')).toISOString() : null;
+    }
     // Передаём только изменённые поля, чтобы сохранить остальные правки коллег.
-    const changes = task ? Object.fromEntries(Object.entries(values).filter(([key, value]) => {
-      if (key === 'deadline' && form.get('deadline') === localDeadline) return false;
-      return value !== task[key];
-    })) : values;
+    const changes = task
+      ? Object.fromEntries(Object.entries(values).filter(([key, value]) => value !== task[key]))
+      : values;
     setBusy(true);
     setError('');
     try { await onSave(changes); } catch (err) { setError(err.message); } finally { setBusy(false); }
@@ -107,10 +105,10 @@ function TaskForm({ task, onSave, onCancel }) {
       <h2 id="task-form-title">{task ? 'Редактирование заметки' : 'Новая задача'}</h2>
       <label>Название<input name="name" defaultValue={task?.name} maxLength={255} required /></label>
       <label>Текст заметки<textarea name="description" defaultValue={task?.description} maxLength={5000} rows={3} /></label>
-      <div className="task-form-fields">
-        <label>Приоритет<input name="priority" type="number" min="0" max="10" defaultValue={task?.priority ?? 5} required /></label>
-        <label>Срок<input name="deadline" type="datetime-local" defaultValue={localDeadline} /></label>
-      </div>
+      {!task && <div className="task-form-fields">
+        <label>Приоритет<input name="priority" type="number" min="0" max="10" defaultValue={5} required /></label>
+        <label>Срок<input name="deadline" type="datetime-local" /></label>
+      </div>}
       {error && <p role="alert">{error}</p>}
       <div className="row">
         <button disabled={busy}>{busy ? 'Сохраняю…' : 'Сохранить'}</button>
@@ -120,10 +118,9 @@ function TaskForm({ task, onSave, onCancel }) {
   </dialog>;
 }
 
-function TaskDetails({ task, allTasks, tags, user, mutate, busy }) {
+function TaskDetails({ task, tags, user, mutate, busy }) {
   const role = task.members.find(member => member.userId === user.id)?.role;
   const canEdit = role === 'owner' || role === 'editor';
-  const candidates = allTasks.filter(candidate => candidate.id !== task.id && !task.dependencies.some(dep => dep.id === candidate.id));
   const availableTags = tags.filter(tag => !task.tags.some(current => current.id === tag.id));
   const base = '/tasks/' + task.id;
 
@@ -141,10 +138,6 @@ function TaskDetails({ task, allTasks, tags, user, mutate, busy }) {
         {dep.name} · {statuses[dep.status]}
         {canEdit && <button disabled={busy} className="secondary" onClick={() => mutate(base + '/dependencies/' + dep.id, 'DELETE')}>Убрать связь</button>}
       </li>)}</ul> : <p>Зависимостей пока нет.</p>}
-      {canEdit && candidates.length > 0 && <form className="row" onSubmit={event => add(event, base + '/dependencies')}>
-        <select aria-label="Задача, которую надо выполнить раньше" name="id" required><option value="">Выбери задачу</option>{candidates.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
-        <button disabled={busy}>Добавить зависимость</button>
-      </form>}
     </section>
     <section className="box stack">
       <h3>Теги</h3>
@@ -330,6 +323,7 @@ function Workspace({ user, onLogout }) {
   const [sortAlgorithm, setSortAlgorithm] = useState('MERGE');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [statusFeedback, setStatusFeedback] = useState(null);
   const requestNumber = useRef(0);
 
   const load = useCallback(async () => {
@@ -368,24 +362,61 @@ function Workspace({ user, onLogout }) {
         setDetails(await api('/tasks/' + details.id));
       } else if (details) setDetails(null);
       await load();
-    } catch (err) {
-      if (err.code === 'TASK_COMPLETION_BLOCKED') {
-        setError('Сначала выполни задачи, от которых зависит эта задача.');
-      } else if (err.status === 403 && data?.status === 'completed') {
-        setError('Завершить задачу может её владелец или редактор.');
-      } else {
-        setError(err.message);
-      }
-    }
+    } catch (err) { setError(err.message); }
     finally { setBusy(false); }
+  }
+
+  async function changeStatus(task, nextStatus) {
+    if (busy || nextStatus === task.status) return;
+    setBusy(true);
+    setStatusFeedback({ id: task.id, message: 'Сохраняю статус…' });
+    try {
+      await api('/tasks/' + task.id, 'PATCH', { status: nextStatus });
+    } catch (err) {
+      const unfinished = task.dependencies.filter(dep => dep.status !== 'completed');
+      let message = err.message;
+      if (err.code === 'TASK_COMPLETION_BLOCKED') {
+        message = unfinished.length
+          ? 'Сначала выполни: ' + unfinished.map(dep => dep.name).join(', ') + '.'
+          : 'Сначала выполни все зависимости задачи.';
+      } else if (err.status === 403) {
+        message = 'Менять статус может владелец или редактор задачи.';
+      }
+      setStatusFeedback({ id: task.id, message, error: true });
+      setBusy(false);
+      return;
+    }
+
+    // Показываем новый статус после ответа сервера, даже если обновление списка задержится.
+    const applyStatus = items => items.map(item => item.id === task.id ? { ...item, status: nextStatus } : item);
+    setTasks(items => applyStatus(items).filter(item => !status || item.status === status));
+    setAllTasks(applyStatus);
+    setStatusFeedback({ id: task.id, message: 'Статус сохранён.' });
+    try {
+      await load();
+      if (details) {
+        const fresh = await api('/tasks/' + details.id);
+        setDetails(current => current?.id === fresh.id ? fresh : current);
+      }
+    } catch (err) {
+      setError('Статус сохранён, но обновить данные не удалось: ' + err.message);
+    } finally { setBusy(false); }
   }
 
   async function open(id, edit = false) {
     setError('');
     try {
       const full = await api('/tasks/' + id);
-      setDetails(full);
-      if (edit) setEditor({ task: full });
+      if (edit) {
+        const role = full.members.find(member => member.userId === user.id)?.role;
+        if (role !== 'owner' && role !== 'editor') {
+          setError('Редактировать заметку может её владелец или редактор.');
+          return;
+        }
+        setEditor({ task: full });
+      } else {
+        setDetails(full);
+      }
     } catch (err) { setError(err.message); }
   }
 
@@ -414,14 +445,14 @@ function Workspace({ user, onLogout }) {
   async function save(values) {
     if (editor.task) {
       await api('/tasks/' + editor.task.id, 'PATCH', values);
-      setDetails(await api('/tasks/' + editor.task.id));
+      if (details?.id === editor.task.id) setDetails(await api('/tasks/' + editor.task.id));
     } else await api('/tasks', 'POST', values);
     setEditor(null);
     load().catch(err => setError(err.message));
   }
 
   return <main className="workspace stack">
-    <header className="row heading"><strong className="taskflow-brand"><BrandLogo />Taskflow</strong><span>{user.username} · ID {user.id}</span><button className="secondary" onClick={onLogout}>Выйти</button></header>
+    <header className="row heading"><strong>Taskflow</strong><span>{user.username} · ID {user.id}</span><button className="secondary" onClick={onLogout}>Выйти</button></header>
     <nav aria-label="Разделы" className="row">{Object.entries({ tasks: 'Задачи', plan: 'Рекомендуемый порядок', top: 'Высший приоритет', stats: 'Статистика' }).map(([key, title]) =>
       <button key={key} aria-pressed={tab === key} className={tab === key ? '' : 'secondary'} onClick={() => setTab(key)}>{title}</button>)}</nav>
     {error && <p role="alert">{error}</p>}
@@ -462,38 +493,39 @@ function Workspace({ user, onLogout }) {
                 {task.deadline ? 'Срок: ' + new Date(task.deadline).toLocaleString('ru-RU') : 'Без срока · назначить'}
               </button>}
           </div>
-          <p>
-            <span className={`task-status task-status-${task.status}`}>
-              {statuses[task.status]}
-            </span>
-          </p>
+          <div className="row">
+            <span className="status-label">Статус</span>
+            {role === 'viewer' ? (
+              <span className={`task-status task-status-${task.status}`}>{statuses[task.status]}</span>
+            ) : (
+              <select className={`task-status task-status-${task.status}`}
+                aria-label={'Изменить статус задачи ' + task.name}
+                value={task.status} disabled={busy}
+                onChange={event => changeStatus(task, event.target.value)}>
+                {Object.entries(statuses).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
+              </select>
+            )}
+            {statusFeedback?.id === task.id && <p role={statusFeedback.error ? 'alert' : 'status'} className="status-feedback">
+              {statusFeedback.message}
+            </p>}
+          </div>
           <div className="row">{task.tags.map(tag => <span className="tag" key={tag.id}>{tag.name}</span>)}</div>
           <div className="row">
-            {/* Быстрое завершение использует тот же запрос, что и выбор статуса. */}
-            {task.status !== 'completed' && role !== 'viewer' && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => mutate('/tasks/' + task.id, 'PATCH', { status: 'completed' })}
-              >
-                ✓ Завершить
-              </button>
-            )}
             {role !== 'viewer' && (
               <button type="button" className="secondary" disabled={busy} onClick={() => setLinkTask(task)}>
                 Связать
               </button>
             )}
-            <button className="secondary" aria-expanded={expanded} onClick={() => expanded ? setDetails(null) : open(task.id)}>{expanded ? 'Свернуть' : 'Открыть задачу'}</button>
-            {(role === 'owner' || role === 'editor') && <>
-              <select aria-label="Изменить статус" value={task.status} disabled={busy} onChange={event => mutate('/tasks/' + task.id, 'PATCH', { status: event.target.value })}>{Object.entries(statuses).map(([key, title]) => <option key={key} value={key}>{title}</option>)}</select>
-              <button className="secondary" onClick={() => open(task.id, true)}>Редактировать заметку</button>
+            {/* Пока детали закрыты, роль может быть неизвестна. Сервер проверяет права на действие. */}
+            {role !== 'viewer' && <>
+              <button className="secondary" disabled={busy} onClick={() => open(task.id, true)}>Редактировать заметку</button>
             </>}
-            {role === 'owner' && <button className="secondary" disabled={busy} onClick={() => {
+            {(role === 'owner' || !role) && <button className="secondary" disabled={busy} onClick={() => {
               if (window.confirm('Удалить задачу?')) mutate('/tasks/' + task.id, 'DELETE');
             }}>Удалить</button>}
+            <button className="secondary" aria-expanded={expanded} onClick={() => expanded ? setDetails(null) : open(task.id)}>{expanded ? 'Свернуть' : 'Открыть задачу'}</button>
           </div>
-          {expanded && <TaskDetails key={task.id} task={details} allTasks={allTasks} tags={tags} user={user} mutate={mutate} busy={busy} />}
+          {expanded && <TaskDetails key={task.id} task={details} tags={tags} user={user} mutate={mutate} busy={busy} />}
         </article>;
       })}
     </>}

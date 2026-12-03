@@ -1,24 +1,24 @@
 /* Палитра и общие размеры интерфейса. */
 :root {
-  color: #48243d;
-  background: #fff1f7;
+  color: #302333;
+  background: #fbf3f7;
   font-size: 17px;
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: #fff1f7; color: #48243d; font-family: 'Segoe UI', sans-serif; }
+body { margin: 0; font-family: 'Segoe UI', sans-serif; line-height: 1.5; }
 button, select, input, textarea { font: inherit; }
 button, input, select, textarea {
-  border: 1px solid #e3a6c5;
+  border: 1px solid #a87b93;
   border-radius: 10px;
   padding: 10px 14px;
   min-height: 44px;
 }
 input, select, textarea { background: #fff; color: inherit; max-width: 100%; }
-button { background: #9e2868; color: #fff; font-weight: 600; cursor: pointer; }
-button:hover:not(:disabled) { background: #7c1c50; }
+button { background: #851f56; color: #fff; font-weight: 600; cursor: pointer; }
+button:hover:not(:disabled) { background: #691542; }
 button:disabled { opacity: .65; cursor: wait; }
-button.secondary { color: #842052; background: #fae2ee; }
-button.secondary:hover:not(:disabled) { background: #f5cce2; }
+button.secondary { color: #652143; background: #fff8fc; }
+button.secondary:hover:not(:disabled) { background: #f5ddeb; }
 :focus-visible { outline: 3px solid #9e2868; outline-offset: 3px; }
 h1, h2, h3, p, ul, ol { margin: 0; }
 h1 { font-size: clamp(28px, 4vw, 40px); }
@@ -49,19 +49,36 @@ label { display: grid; gap: 6px; font-weight: 600; }
   font-weight: 600;
 }
 
+.status-label { font-weight: 600; color: #4b3949; }
+.status-feedback { font-size: 0.94rem; overflow-wrap: anywhere; }
+.status-feedback[role='status'] { color: #205338; }
+
+select.task-status {
+  padding-right: 22px;
+  cursor: pointer;
+}
+
+select.task-status option {
+  color: #48243d;
+  background: #fff;
+}
+
 .task-status-planned {
-  background: #e9e9ee;
-  color: #44444f;
+  background: #eeeaf1;
+  color: #382d42;
+  border-color: #96869f;
 }
 
 .task-status-started {
-  background: #dceaff;
-  color: #184581;
+  background: #e0ecff;
+  color: #133c72;
+  border-color: #718fb8;
 }
 
 .task-status-completed {
-  background: #d9f3e3;
-  color: #195c36;
+  background: #dbf1e4;
+  color: #174b31;
+  border-color: #66937b;
 }
 
 /* Небольшое окно выбора зависимости поверх списка. */

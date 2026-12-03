@@ -185,12 +185,63 @@ function Insights({ tab }) {
   </section>;
 }
 
+function LinkDialog({ task, allTasks, onClose, onLinked }) {
+  const dialog = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const linkedIds = new Set(task.dependencies.map(item => item.id));
+  const choices = allTasks.filter(item => item.id !== task.id && !linkedIds.has(item.id));
+
+  useEffect(() => {
+    const element = dialog.current;
+    element.showModal();
+    return () => element.close();
+  }, []);
+
+  async function submit(event) {
+    event.preventDefault();
+    const id = new FormData(event.currentTarget).get('id');
+    if (!id || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      // Текущая задача зависит от выбранной: выбранную выполняют первой.
+      await api('/tasks/' + task.id + '/dependencies/' + id, 'POST');
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+      return;
+    }
+    onLinked(task.id);
+  }
+
+  return <dialog ref={dialog} className="panel link-dialog" aria-labelledby="link-title"
+    onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
+    <form className="stack" onSubmit={submit}>
+      <h2 id="link-title">Добавить зависимость</h2>
+      <p>Что нужно выполнить раньше задачи «{task.name}»?</p>
+      {choices.length > 0 ? <label>Предыдущая задача
+        <select name="id" required disabled={busy}>
+          <option value="">Выбери задачу</option>
+          {choices.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select>
+      </label> : <p>Нет других задач, которые можно выбрать.</p>}
+      {error && <p role="alert">{error}</p>}
+      <div className="row">
+        <button disabled={busy || !choices.length}>Добавить связь</button>
+        <button type="button" className="secondary" disabled={busy} onClick={onClose}>Отмена</button>
+      </div>
+    </form>
+  </dialog>;
+}
+
 function Workspace({ user, onLogout }) {
   const [tab, setTab] = useState('tasks');
   const [tasks, setTasks] = useState([]);
   const [allTasks, setAllTasks] = useState([]);
   const [tags, setTags] = useState([]);
   const [details, setDetails] = useState(null);
+  const [linkTask, setLinkTask] = useState(null);
   const [editor, setEditor] = useState(null);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
@@ -258,6 +309,17 @@ function Workspace({ user, onLogout }) {
     } catch (err) { setError(err.message); }
   }
 
+  async function refreshAfterLink(id) {
+    setLinkTask(null);
+    setError('');
+    try {
+      setDetails(await api('/tasks/' + id));
+      await load();
+    } catch (err) {
+      setError('Связь добавлена. Не удалось обновить список: ' + err.message);
+    }
+  }
+
   async function save(values) {
     if (editor.task) {
       await api('/tasks/' + editor.task.id, 'PATCH', values);
@@ -315,6 +377,11 @@ function Workspace({ user, onLogout }) {
                 ✓ Завершить
               </button>
             )}
+            {role !== 'viewer' && (
+              <button type="button" className="secondary" disabled={busy} onClick={() => setLinkTask(task)}>
+                Связать
+              </button>
+            )}
             <button className="secondary" aria-expanded={expanded} onClick={() => expanded ? setDetails(null) : open(task.id)}>{expanded ? 'Свернуть' : 'Открыть задачу'}</button>
             {(role === 'owner' || role === 'editor') && <>
               <select aria-label="Изменить статус" value={task.status} disabled={busy} onChange={event => mutate('/tasks/' + task.id, 'PATCH', { status: event.target.value })}>{Object.entries(statuses).map(([key, title]) => <option key={key} value={key}>{title}</option>)}</select>
@@ -328,6 +395,8 @@ function Workspace({ user, onLogout }) {
         </article>;
       })}
     </>}
+    {linkTask && <LinkDialog task={linkTask} allTasks={allTasks}
+      onClose={() => setLinkTask(null)} onLinked={refreshAfterLink} />}
   </main>;
 }
 

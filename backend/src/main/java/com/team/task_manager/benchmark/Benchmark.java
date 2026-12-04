@@ -236,8 +236,9 @@ public class Benchmark {
                     break;
                 }
             }
-            if (!found)
+            if (!found) {
                 return false;
+            }
         }
         return true;
     }

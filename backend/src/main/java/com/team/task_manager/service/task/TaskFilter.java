@@ -8,7 +8,10 @@ import org.springframework.stereotype.Component;
 @Component
 public class TaskFilter {
 
-    public List<TaskDto> filter(List<TaskDto> tasks, TaskFilterCriteria criteria) {
+    public List<TaskDto> filter(
+            List<TaskDto> tasks,
+            TaskFilterCriteria criteria
+    ) {
         return criteria.isEmpty()
                 ? tasks
                 : tasks.stream()

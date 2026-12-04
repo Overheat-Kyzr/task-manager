@@ -9,14 +9,18 @@ import org.springframework.stereotype.Component;
 @Component
 public class AuthMapper {
 
-    public CredentialsDto toDto(RegisterRequest request) {
+    public CredentialsDto toDto(
+            RegisterRequest request
+    ) {
         return new CredentialsDto(
                 request.username(),
                 request.password()
         );
     }
 
-    public UserResponse toResponse(UserDto user) {
+    public UserResponse toResponse(
+            UserDto user
+    ) {
         return new UserResponse(
                 user.id(),
                 user.username()

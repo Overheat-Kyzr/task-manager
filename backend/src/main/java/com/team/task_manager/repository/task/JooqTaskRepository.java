@@ -25,7 +25,9 @@ public class JooqTaskRepository implements TaskRepository {
     private final DSLContext dsl;
 
     @Override
-    public List<TaskDto> findAllByUserId(Long userId) {
+    public List<TaskDto> findAllByUserId(
+            Long userId
+    ) {
         List<TaskDto> tasks = dsl.select(TASKS.fields())
                 .from(TASKS)
                 .join(TASK_MEMBERS)
@@ -37,7 +39,9 @@ public class JooqTaskRepository implements TaskRepository {
     }
 
     @Override
-    public Optional<TaskDto> findById(Long taskId) {
+    public Optional<TaskDto> findById(
+            Long taskId
+    ) {
         return dsl.select(TASKS.fields())
                 .from(TASKS)
                 .where(TASKS.ID.eq(taskId))
@@ -46,7 +50,9 @@ public class JooqTaskRepository implements TaskRepository {
     }
 
     @Override
-    public TaskDto create(TaskDto task) {
+    public TaskDto create(
+            TaskDto task
+    ) {
         TasksRecord createdTask = dsl.insertInto(TASKS)
                 .set(TASKS.CREATED_BY_USER_ID, task.createdByUserId())
                 .set(TASKS.NAME, task.name())
@@ -61,7 +67,10 @@ public class JooqTaskRepository implements TaskRepository {
     }
 
     @Override
-    public List<Long> createAll(List<TaskDto> tasks, Long userId) {
+    public List<Long> createAll(
+            List<TaskDto> tasks,
+            Long userId
+    ) {
         if (tasks.isEmpty()) {
             return List.of();
         }
@@ -80,7 +89,10 @@ public class JooqTaskRepository implements TaskRepository {
     }
 
     @Override
-    public boolean dependencyExists(Long taskId, Long dependencyTaskId) {
+    public boolean dependencyExists(
+            Long taskId,
+            Long dependencyTaskId
+    ) {
         return dsl.fetchExists(
                 dsl.selectOne()
                         .from(TASK_DEPENDENCIES)
@@ -102,7 +114,10 @@ public class JooqTaskRepository implements TaskRepository {
     }
 
     @Override
-    public void addDependency(Long taskId, Long dependencyTaskId) {
+    public void addDependency(
+            Long taskId,
+            Long dependencyTaskId
+    ) {
         dsl.insertInto(TASK_DEPENDENCIES)
                 .set(TASK_DEPENDENCIES.TASK_ID, taskId)
                 .set(TASK_DEPENDENCIES.DEPENDS_ON_TASK_ID, dependencyTaskId)
@@ -110,7 +125,10 @@ public class JooqTaskRepository implements TaskRepository {
     }
 
     @Override
-    public boolean deleteDependency(Long taskId, Long dependencyTaskId) {
+    public boolean deleteDependency(
+            Long taskId,
+            Long dependencyTaskId
+    ) {
         return dsl.deleteFrom(TASK_DEPENDENCIES)
                 .where(TASK_DEPENDENCIES.TASK_ID.eq(taskId))
                 .and(TASK_DEPENDENCIES.DEPENDS_ON_TASK_ID.eq(dependencyTaskId))
@@ -118,7 +136,9 @@ public class JooqTaskRepository implements TaskRepository {
     }
 
     @Override
-    public List<Long> findDependencyIds(Long taskId) {
+    public List<Long> findDependencyIds(
+            Long taskId
+    ) {
         return dsl.select(TASK_DEPENDENCIES.DEPENDS_ON_TASK_ID)
                 .from(TASK_DEPENDENCIES)
                 .where(TASK_DEPENDENCIES.TASK_ID.eq(taskId))
@@ -126,7 +146,9 @@ public class JooqTaskRepository implements TaskRepository {
     }
 
     @Override
-    public List<Long> findDependentIds(Long taskId) {
+    public List<Long> findDependentIds(
+            Long taskId
+    ) {
         return dsl.select(TASK_DEPENDENCIES.TASK_ID)
                 .from(TASK_DEPENDENCIES)
                 .where(TASK_DEPENDENCIES.DEPENDS_ON_TASK_ID.eq(taskId))
@@ -134,7 +156,10 @@ public class JooqTaskRepository implements TaskRepository {
     }
 
     @Override
-    public void addDependencyIfAbsent(Long taskId, Long dependencyTaskId) {
+    public void addDependencyIfAbsent(
+            Long taskId,
+            Long dependencyTaskId
+    ) {
         dsl.insertInto(TASK_DEPENDENCIES)
                 .set(TASK_DEPENDENCIES.TASK_ID, taskId)
                 .set(TASK_DEPENDENCIES.DEPENDS_ON_TASK_ID, dependencyTaskId)
@@ -143,7 +168,10 @@ public class JooqTaskRepository implements TaskRepository {
     }
 
     @Override
-    public boolean taskTagExists(Long taskId, Long tagId) {
+    public boolean taskTagExists(
+            Long taskId,
+            Long tagId
+    ) {
         return dsl.fetchExists(
                 dsl.selectOne()
                         .from(TASK_TAGS)
@@ -153,7 +181,10 @@ public class JooqTaskRepository implements TaskRepository {
     }
 
     @Override
-    public void addTag(Long taskId, Long tagId) {
+    public void addTag(
+            Long taskId,
+            Long tagId
+    ) {
         dsl.insertInto(TASK_TAGS)
                 .set(TASK_TAGS.TASK_ID, taskId)
                 .set(TASK_TAGS.TAG_ID, tagId)
@@ -161,7 +192,10 @@ public class JooqTaskRepository implements TaskRepository {
     }
 
     @Override
-    public void deleteTag(Long taskId, Long tagId) {
+    public void deleteTag(
+            Long taskId,
+            Long tagId
+    ) {
         dsl.deleteFrom(TASK_TAGS)
                 .where(TASK_TAGS.TASK_ID.eq(taskId))
                 .and(TASK_TAGS.TAG_ID.eq(tagId))
@@ -169,7 +203,10 @@ public class JooqTaskRepository implements TaskRepository {
     }
 
     @Override
-    public Optional<TaskDto> update(Long taskId, TaskUpdateDto update) {
+    public Optional<TaskDto> update(
+            Long taskId,
+            TaskUpdateDto update
+    ) {
         var query = dsl.update(TASKS)
                 .set(TASKS.UPDATED_AT, currentOffsetDateTime());
 
@@ -198,17 +235,23 @@ public class JooqTaskRepository implements TaskRepository {
     }
 
     @Override
-    public void deleteById(Long taskId) {
+    public void deleteById(
+            Long taskId
+    ) {
         dsl.deleteFrom(TASKS)
                 .where(TASKS.ID.eq(taskId))
                 .execute();
     }
 
-    private List<TaskDto> withRelations(List<TaskDto> tasks) {
+    private List<TaskDto> withRelations(
+            List<TaskDto> tasks
+    ) {
         return withTags(withDependencies(tasks));
     }
 
-    private List<TaskDto> withDependencies(List<TaskDto> tasks) {
+    private List<TaskDto> withDependencies(
+            List<TaskDto> tasks
+    ) {
         if (tasks.isEmpty()) {
             return tasks;
         }
@@ -248,7 +291,9 @@ public class JooqTaskRepository implements TaskRepository {
                 .toList();
     }
 
-    private List<TaskDto> withTags(List<TaskDto> tasks) {
+    private List<TaskDto> withTags(
+            List<TaskDto> tasks
+    ) {
         if (tasks.isEmpty()) {
             return tasks;
         }
@@ -277,7 +322,9 @@ public class JooqTaskRepository implements TaskRepository {
                 .toList();
     }
 
-    private static TaskDto toDto(TasksRecord record) {
+    private static TaskDto toDto(
+            TasksRecord record
+    ) {
         return new TaskDto(
                 record.getId(),
                 record.getCreatedByUserId(),

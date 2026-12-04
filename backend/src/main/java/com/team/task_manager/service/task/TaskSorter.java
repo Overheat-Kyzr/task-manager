@@ -54,7 +54,10 @@ public class TaskSorter {
         }
     }
 
-    private Comparator<TaskDto> createComparator(TaskSortField field, SortDirection direction) {
+    private Comparator<TaskDto> createComparator(
+            TaskSortField field,
+            SortDirection direction
+    ) {
         return switch (field) {
             case NAME -> {
                 Comparator<String> nameOrder = String.CASE_INSENSITIVE_ORDER;

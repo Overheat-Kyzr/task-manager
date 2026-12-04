@@ -32,7 +32,9 @@ public class TaskMapper {
         );
     }
 
-    public TaskDto toCreateDto(CreateTaskRequest request) {
+    public TaskDto toCreateDto(
+            CreateTaskRequest request
+    ) {
         return new TaskDto(
                 null,
                 null,
@@ -46,7 +48,9 @@ public class TaskMapper {
         );
     }
 
-    public TaskUpdateDto toUpdateDto(UpdateTaskRequest request) {
+    public TaskUpdateDto toUpdateDto(
+            UpdateTaskRequest request
+    ) {
         return new TaskUpdateDto(
                 request.name()
                         .orElse(null),
@@ -65,7 +69,9 @@ public class TaskMapper {
         );
     }
 
-    public TaskListItemResponse toListItemResponse(TaskDto task) {
+    public TaskListItemResponse toListItemResponse(
+            TaskDto task
+    ) {
         return new TaskListItemResponse(
                 task.id(),
                 task.name(),
@@ -95,11 +101,16 @@ public class TaskMapper {
         );
     }
 
-    public TaskDetailsResponse toDetailsResponse(TaskDto task) {
+    public TaskDetailsResponse toDetailsResponse(
+            TaskDto task
+    ) {
         return toDetailsResponse(task, List.of());
     }
 
-    public TaskDetailsResponse toDetailsResponse(TaskDto task, List<TaskMemberDto> members) {
+    public TaskDetailsResponse toDetailsResponse(
+            TaskDto task,
+            List<TaskMemberDto> members
+    ) {
         return new TaskDetailsResponse(
                 task.id(),
                 task.name(),
@@ -133,7 +144,9 @@ public class TaskMapper {
         );
     }
 
-    public TaskMemberResponse toMemberResponse(TaskMemberDto member) {
+    public TaskMemberResponse toMemberResponse(
+            TaskMemberDto member
+    ) {
         return new TaskMemberResponse(
                 member.userId(),
                 member.username(),
@@ -144,11 +157,15 @@ public class TaskMapper {
         );
     }
 
-    public TaskMemberRole toDatabaseRole(TaskMemberApiRole role) {
+    public TaskMemberRole toDatabaseRole(
+            TaskMemberApiRole role
+    ) {
         return TaskMemberRole.valueOf(role.name());
     }
 
-    public TaskStatus toDatabaseStatus(TaskApiStatus status) {
+    public TaskStatus toDatabaseStatus(
+            TaskApiStatus status
+    ) {
         if (status == null) {
             return null;
         }
@@ -160,7 +177,9 @@ public class TaskMapper {
         };
     }
 
-    private static TaskApiStatus toApiStatus(TaskStatus status) {
+    private static TaskApiStatus toApiStatus(
+            TaskStatus status
+    ) {
         return switch (status) {
             case planned -> TaskApiStatus.planned;
             case started -> TaskApiStatus.started;

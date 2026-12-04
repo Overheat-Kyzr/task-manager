@@ -9,7 +9,9 @@ public class AdjacencyMatrixGraph {
     private final Map<Long, Integer> vertexIndexes = new HashMap<>();
     private final List<List<Boolean>> adjacencyMatrix = new ArrayList<>();
 
-    public AdjacencyMatrixGraph(List<List<Long>> edges) {
+    public AdjacencyMatrixGraph(
+            List<List<Long>> edges
+    ) {
         for (List<Long> edge : edges) {
             if (edge == null || edge.size() != 2 || edge.get(0) == null || edge.get(1) == null) {
                 throw new IllegalArgumentException(
@@ -20,14 +22,20 @@ public class AdjacencyMatrixGraph {
         }
     }
 
-    private void addEdge(Long fromVertexId, Long toVertexId) {
+    private void addEdge(
+            Long fromVertexId,
+            Long toVertexId
+    ) {
         int fromVertexIndex = addVertexIfMissing(fromVertexId);
         int toVertexIndex = addVertexIfMissing(toVertexId);
         adjacencyMatrix.get(fromVertexIndex)
                 .set(toVertexIndex, true);
     }
 
-    public boolean hasPath(Long startVertexId, Long targetVertexId) {
+    public boolean hasPath(
+            Long startVertexId,
+            Long targetVertexId
+    ) {
         Integer startVertexIndex = vertexIndexes.get(startVertexId);
         Integer targetVertexIndex = vertexIndexes.get(targetVertexId);
         if (startVertexIndex == null || targetVertexIndex == null) {
@@ -37,7 +45,11 @@ public class AdjacencyMatrixGraph {
         return dfs(startVertexIndex, targetVertexIndex, new boolean[adjacencyMatrix.size()]);
     }
 
-    private boolean dfs(int currentVertexIndex, int targetVertexIndex, boolean[] visitedVertices) {
+    private boolean dfs(
+            int currentVertexIndex,
+            int targetVertexIndex,
+            boolean[] visitedVertices
+    ) {
         if (currentVertexIndex == targetVertexIndex) {
             return true;
         }
@@ -57,7 +69,9 @@ public class AdjacencyMatrixGraph {
         return false;
     }
 
-    private int addVertexIfMissing(Long vertexId) {
+    private int addVertexIfMissing(
+            Long vertexId
+    ) {
         Integer existingIndex = vertexIndexes.get(vertexId);
         if (existingIndex != null) {
             return existingIndex;

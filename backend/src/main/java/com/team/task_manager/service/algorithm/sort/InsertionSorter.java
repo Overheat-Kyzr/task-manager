@@ -9,7 +9,10 @@ import java.util.List;
 public class InsertionSorter<T> implements Sorter<T> {
 
     @Override
-    public List<T> sort(List<T> items, Comparator<T> comparator) {
+    public List<T> sort(
+            List<T> items,
+            Comparator<T> comparator
+    ) {
         if (items == null) {
             throw new EmptyTaskListException();
         }

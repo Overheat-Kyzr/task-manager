@@ -56,9 +56,12 @@ public class TaskController {
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE
     )
     @ResponseStatus(HttpStatus.CREATED)
-    public void importTasks(@RequestParam("file")
-    MultipartFile file, @AuthenticationPrincipal
-    AuthenticatedUser user) {
+    public void importTasks(
+            @RequestParam("file")
+            MultipartFile file,
+            @AuthenticationPrincipal
+            AuthenticatedUser user
+    ) {
         var tasks = taskImportReader.read(file)
                 .stream()
                 .map(taskMapper::toCreateDto)
@@ -67,9 +70,11 @@ public class TaskController {
     }
 
     @GetMapping
-    public AlgorithmResponse<List<TaskListItemResponse>> findAll(@AuthenticationPrincipal
-    AuthenticatedUser user, @RequestParam(required = false)
-    TaskApiStatus status,
+    public AlgorithmResponse<List<TaskListItemResponse>> findAll(
+            @AuthenticationPrincipal
+            AuthenticatedUser user,
+            @RequestParam(required = false)
+            TaskApiStatus status,
             @RequestParam(required = false)
             @Min(
                     value = 0,
@@ -354,15 +359,20 @@ public class TaskController {
     }
 
     @GetMapping("/recommended")
-    public AlgorithmResponse<List<TaskListItemResponse>> getRecommended(@AuthenticationPrincipal
-    AuthenticatedUser user) {
+    public AlgorithmResponse<List<TaskListItemResponse>> getRecommended(
+            @AuthenticationPrincipal
+            AuthenticatedUser user
+    ) {
         return taskMapper.toListResponse(taskService.getRecommendedOrder(user.id()));
     }
 
     @GetMapping("/search")
-    public AlgorithmResponse<List<TaskListItemResponse>> searchTasks(@AuthenticationPrincipal
-    AuthenticatedUser user, @RequestParam
-    String name) {
+    public AlgorithmResponse<List<TaskListItemResponse>> searchTasks(
+            @AuthenticationPrincipal
+            AuthenticatedUser user,
+            @RequestParam
+            String name
+    ) {
         return taskMapper.toListResponse(taskService.searchTasksByName(user.id(), name));
     }
 }

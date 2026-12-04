@@ -389,7 +389,10 @@ class TaskImportReaderTest {
         }
     }
 
-    static MockMultipartFile file(String filename, String content) {
+    static MockMultipartFile file(
+            String filename,
+            String content
+    ) {
         return new MockMultipartFile(
                 "file",
                 filename,

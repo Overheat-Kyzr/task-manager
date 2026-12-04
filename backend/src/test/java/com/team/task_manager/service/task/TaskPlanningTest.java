@@ -283,7 +283,10 @@ class TaskPlanningTest {
         verifyNoInteractions(repository);
     }
 
-    private static TaskDto task(Long id, int priority) {
+    private static TaskDto task(
+            Long id,
+            int priority
+    ) {
         return new TaskDto(
                 id,
                 10L,

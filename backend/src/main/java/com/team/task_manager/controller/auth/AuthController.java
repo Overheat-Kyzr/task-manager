@@ -74,7 +74,10 @@ public class AuthController {
 
     @PostMapping("/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void logout(HttpServletRequest request, HttpServletResponse response) {
+    public void logout(
+            HttpServletRequest request,
+            HttpServletResponse response
+    ) {
         new SecurityContextLogoutHandler().logout(
                 request, response, SecurityContextHolder.getContext()
                         .getAuthentication()
@@ -82,8 +85,10 @@ public class AuthController {
     }
 
     @GetMapping("/me")
-    public UserResponse me(@AuthenticationPrincipal
-    AuthenticatedUser user) {
+    public UserResponse me(
+            @AuthenticationPrincipal
+            AuthenticatedUser user
+    ) {
         return new UserResponse(
                 user.id(),
                 user.username()

@@ -156,7 +156,10 @@ class TaskImportControllerTest {
         verifyNoInteractions(taskService);
     }
 
-    private static MockMultipartFile file(String filename, String content) {
+    private static MockMultipartFile file(
+            String filename,
+            String content
+    ) {
         return new MockMultipartFile(
                 "file",
                 filename,

@@ -85,7 +85,10 @@ class StatisticsServiceTest {
         );
     }
 
-    private static TaskDto task(Long id, TaskStatus status) {
+    private static TaskDto task(
+            Long id,
+            TaskStatus status
+    ) {
         return new TaskDto(
                 id,
                 USER_ID,

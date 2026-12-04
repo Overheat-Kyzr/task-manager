@@ -6,7 +6,9 @@ public final class AlgorithmTimer {
     private AlgorithmTimer() {
     }
 
-    public static <T> AlgorithmResult<T> measure(Supplier<T> algorithm) {
+    public static <T> AlgorithmResult<T> measure(
+            Supplier<T> algorithm
+    ) {
         long start = System.nanoTime();
         T result = algorithm.get();
         double executionTimeMs = (System.nanoTime() - start) / 1_000_000.0;

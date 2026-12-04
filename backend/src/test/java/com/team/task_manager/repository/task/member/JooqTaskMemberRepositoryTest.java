@@ -78,7 +78,9 @@ class JooqTaskMemberRepositoryTest {
         assertTrue(repository.delete(20L, 30L));
     }
 
-    private static JooqTaskMemberRepository repository(MockDataProvider provider) {
+    private static JooqTaskMemberRepository repository(
+            MockDataProvider provider
+    ) {
         return new JooqTaskMemberRepository(
                 DSL.using(new MockConnection(provider), SQLDialect.POSTGRES)
         );

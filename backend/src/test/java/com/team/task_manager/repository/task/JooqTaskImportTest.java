@@ -113,7 +113,9 @@ class JooqTaskImportTest {
         new JooqTaskMemberRepository(dsl).addOwners(List.of(), 10L);
     }
 
-    private TaskService service(MockConnection connection) {
+    private TaskService service(
+            MockConnection connection
+    ) {
         var dsl = DSL.using(connection, SQLDialect.POSTGRES);
         var repository = new JooqTaskRepository(dsl);
         var members = new TaskMemberService(

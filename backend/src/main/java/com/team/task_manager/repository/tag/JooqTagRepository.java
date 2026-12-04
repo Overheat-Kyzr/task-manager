@@ -28,7 +28,9 @@ public class JooqTagRepository implements TagRepository {
     }
 
     @Override
-    public Optional<TagDto> findById(Long tagId) {
+    public Optional<TagDto> findById(
+            Long tagId
+    ) {
         return dsl.select(TAGS.ID, TAGS.NAME)
                 .from(TAGS)
                 .where(TAGS.ID.eq(tagId))

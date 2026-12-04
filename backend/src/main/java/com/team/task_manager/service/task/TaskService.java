@@ -47,7 +47,9 @@ public class TaskService {
     private final TaskSorter taskSorter;
 
     @Transactional(readOnly = true)
-    public List<TaskDto> findAll(Long userId) {
+    public List<TaskDto> findAll(
+            Long userId
+    ) {
         return taskRepository.findAllByUserId(userId);
     }
 
@@ -70,7 +72,10 @@ public class TaskService {
     }
 
     @Transactional(readOnly = true)
-    public TaskDto findById(Long taskId, Long userId) {
+    public TaskDto findById(
+            Long taskId,
+            Long userId
+    ) {
         TaskDto task = taskRepository.findById(taskId)
                 .orElseThrow(() -> new TaskNotFoundException(taskId));
 
@@ -80,7 +85,10 @@ public class TaskService {
     }
 
     @Transactional
-    public void createAll(List<TaskDto> tasks, Long userId) {
+    public void createAll(
+            List<TaskDto> tasks,
+            Long userId
+    ) {
         if (tasks.isEmpty()) {
             return;
         }
@@ -89,7 +97,10 @@ public class TaskService {
     }
 
     @Transactional
-    public TaskDto create(TaskDto task, Long userId) {
+    public TaskDto create(
+            TaskDto task,
+            Long userId
+    ) {
         TaskDto createdTask = taskRepository.create(
                 new TaskDto(
                         null,
@@ -109,7 +120,11 @@ public class TaskService {
     }
 
     @Transactional
-    public TaskDto update(Long taskId, TaskUpdateDto update, Long userId) {
+    public TaskDto update(
+            Long taskId,
+            TaskUpdateDto update,
+            Long userId
+    ) {
         TaskDto task = requireTaskEditor(taskId, userId);
 
         if (update.status() == TaskStatus.completed && task.dependencies()
@@ -127,7 +142,10 @@ public class TaskService {
     }
 
     @Transactional
-    public void delete(Long taskId, Long userId) {
+    public void delete(
+            Long taskId,
+            Long userId
+    ) {
         if (taskRepository.findById(taskId)
                 .isEmpty()) {
             return;
@@ -149,7 +167,11 @@ public class TaskService {
     }
 
     @Transactional
-    public void addDependency(Long taskId, Long dependencyTaskId, Long userId) {
+    public void addDependency(
+            Long taskId,
+            Long dependencyTaskId,
+            Long userId
+    ) {
         if (taskId.equals(dependencyTaskId)) {
             throw new TaskSelfDependencyException();
         }
@@ -180,7 +202,11 @@ public class TaskService {
     }
 
     @Transactional
-    public void deleteDependency(Long taskId, Long dependencyTaskId, Long userId) {
+    public void deleteDependency(
+            Long taskId,
+            Long dependencyTaskId,
+            Long userId
+    ) {
         requireTaskEditor(taskId, userId);
 
         if (!taskRepository.deleteDependency(taskId, dependencyTaskId)) {
@@ -192,7 +218,11 @@ public class TaskService {
     }
 
     @Transactional
-    public void addTag(Long taskId, Long tagId, Long userId) {
+    public void addTag(
+            Long taskId,
+            Long tagId,
+            Long userId
+    ) {
         requireTaskEditor(taskId, userId);
         tagService.findById(tagId);
 
@@ -207,14 +237,21 @@ public class TaskService {
     }
 
     @Transactional
-    public void deleteTag(Long taskId, Long tagId, Long userId) {
+    public void deleteTag(
+            Long taskId,
+            Long tagId,
+            Long userId
+    ) {
         requireTaskEditor(taskId, userId);
         tagService.findById(tagId);
 
         taskRepository.deleteTag(taskId, tagId);
     }
 
-    private TaskDto requireTaskEditor(Long taskId, Long userId) {
+    private TaskDto requireTaskEditor(
+            Long taskId,
+            Long userId
+    ) {
         TaskDto task = taskRepository.findById(taskId)
                 .orElseThrow(() -> new TaskNotFoundException(taskId));
 
@@ -270,12 +307,16 @@ public class TaskService {
     }
 
     @Transactional(readOnly = true)
-    public AlgorithmResult<List<TaskDto>> getRecommendedOrder(Long userId) {
+    public AlgorithmResult<List<TaskDto>> getRecommendedOrder(
+            Long userId
+    ) {
         List<TaskDto> allTasks = taskRepository.findAllByUserId(userId);
         return AlgorithmTimer.measure(() -> buildRecommendedOrder(allTasks));
     }
 
-    private List<TaskDto> buildRecommendedOrder(List<TaskDto> allTasks) {
+    private List<TaskDto> buildRecommendedOrder(
+            List<TaskDto> allTasks
+    ) {
         List<TaskDto> activeTasks = allTasks.stream()
                 .filter(
                         task -> task
@@ -382,7 +423,10 @@ public class TaskService {
     }
 
     @Transactional(readOnly = true)
-    public AlgorithmResult<List<TaskDto>> searchTasksByName(Long userId, String name) {
+    public AlgorithmResult<List<TaskDto>> searchTasksByName(
+            Long userId,
+            String name
+    ) {
         if (name == null || name.isBlank()) {
             return AlgorithmTimer.measure(List::of);
         }

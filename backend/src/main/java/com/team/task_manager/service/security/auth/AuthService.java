@@ -16,7 +16,9 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
 
     @Transactional
-    public UserDto register(CredentialsDto credentials) {
+    public UserDto register(
+            CredentialsDto credentials
+    ) {
         userRepository.findByUsername(credentials.username())
                 .ifPresent(user -> {
                     throw new UsernameAlreadyExistsException(credentials.username());

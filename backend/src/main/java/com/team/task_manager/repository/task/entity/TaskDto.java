@@ -45,7 +45,9 @@ public record TaskDto(
         tags = tags == null ? List.of() : List.copyOf(tags);
     }
 
-    public TaskDto withDependencies(List<TaskDependencyDto> dependencies) {
+    public TaskDto withDependencies(
+            List<TaskDependencyDto> dependencies
+    ) {
         return new TaskDto(
                 id,
                 createdByUserId,
@@ -61,7 +63,9 @@ public record TaskDto(
         );
     }
 
-    public TaskDto withTags(List<TagDto> tags) {
+    public TaskDto withTags(
+            List<TagDto> tags
+    ) {
         return new TaskDto(
                 id,
                 createdByUserId,

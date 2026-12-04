@@ -21,7 +21,9 @@ public class TaskPrefixTree {
         this.root = new Node();
     }
 
-    public void insert(TaskDto task) {
+    public void insert(
+            TaskDto task
+    ) {
         if (task == null || task.name() == null) {
             return;
         }
@@ -47,7 +49,9 @@ public class TaskPrefixTree {
         }
     }
 
-    public List<TaskDto> search(String query) {
+    public List<TaskDto> search(
+            String query
+    ) {
         if (query == null || query.isBlank()) {
             return List.of();
         }
@@ -90,7 +94,9 @@ public class TaskPrefixTree {
         return new ArrayList<>(intersection.values());
     }
 
-    private Node findNode(String name) {
+    private Node findNode(
+            String name
+    ) {
         Node current = root;
 
         for (char ch : name.toCharArray()) {
@@ -103,7 +109,10 @@ public class TaskPrefixTree {
         return current;
     }
 
-    private void collectAllTasks(Node node, Map<Long, TaskDto> result) {
+    private void collectAllTasks(
+            Node node,
+            Map<Long, TaskDto> result
+    ) {
         if (node == null) {
             return;
         }

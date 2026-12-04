@@ -16,7 +16,9 @@ public class StatisticsService {
     private final TaskService taskService;
 
     @Transactional(readOnly = true)
-    public TaskStatisticsDto getStatistics(Long userId) {
+    public TaskStatisticsDto getStatistics(
+            Long userId
+    ) {
         List<TaskDto> tasks = taskService.findAll(userId);
 
         long planned = 0;

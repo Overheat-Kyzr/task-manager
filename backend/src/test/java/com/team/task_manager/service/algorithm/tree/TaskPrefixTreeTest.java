@@ -75,7 +75,10 @@ class TaskPrefixTreeTest {
         assertEquals(List.of(), tree.search(null));
     }
 
-    private static TaskDto task(Long id, String name) {
+    private static TaskDto task(
+            Long id,
+            String name
+    ) {
         return new TaskDto(
                 id,
                 10L,

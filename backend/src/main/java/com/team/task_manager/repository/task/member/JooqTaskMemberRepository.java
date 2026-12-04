@@ -17,7 +17,10 @@ public class JooqTaskMemberRepository implements TaskMemberRepository {
     private final DSLContext dsl;
 
     @Override
-    public Optional<TaskMemberRole> findRole(Long taskId, Long userId) {
+    public Optional<TaskMemberRole> findRole(
+            Long taskId,
+            Long userId
+    ) {
         return dsl.select(TASK_MEMBERS.ROLE)
                 .from(TASK_MEMBERS)
                 .where(TASK_MEMBERS.TASK_ID.eq(taskId))
@@ -26,7 +29,9 @@ public class JooqTaskMemberRepository implements TaskMemberRepository {
     }
 
     @Override
-    public List<TaskMemberDto> findAll(Long taskId) {
+    public List<TaskMemberDto> findAll(
+            Long taskId
+    ) {
         return dsl
                 .select(
                         TASK_MEMBERS.TASK_ID, TASK_MEMBERS.USER_ID, USERS.USERNAME,
@@ -48,7 +53,11 @@ public class JooqTaskMemberRepository implements TaskMemberRepository {
     }
 
     @Override
-    public void add(Long taskId, Long userId, TaskMemberRole role) {
+    public void add(
+            Long taskId,
+            Long userId,
+            TaskMemberRole role
+    ) {
         dsl.insertInto(TASK_MEMBERS)
                 .set(TASK_MEMBERS.TASK_ID, taskId)
                 .set(TASK_MEMBERS.USER_ID, userId)
@@ -57,7 +66,10 @@ public class JooqTaskMemberRepository implements TaskMemberRepository {
     }
 
     @Override
-    public void addOwners(List<Long> taskIds, Long userId) {
+    public void addOwners(
+            List<Long> taskIds,
+            Long userId
+    ) {
         if (taskIds.isEmpty()) {
             return;
         }
@@ -71,7 +83,11 @@ public class JooqTaskMemberRepository implements TaskMemberRepository {
     }
 
     @Override
-    public boolean updateRole(Long taskId, Long userId, TaskMemberRole role) {
+    public boolean updateRole(
+            Long taskId,
+            Long userId,
+            TaskMemberRole role
+    ) {
         return dsl.update(TASK_MEMBERS)
                 .set(TASK_MEMBERS.ROLE, role)
                 .where(TASK_MEMBERS.TASK_ID.eq(taskId))
@@ -80,7 +96,10 @@ public class JooqTaskMemberRepository implements TaskMemberRepository {
     }
 
     @Override
-    public boolean delete(Long taskId, Long userId) {
+    public boolean delete(
+            Long taskId,
+            Long userId
+    ) {
         return dsl.deleteFrom(TASK_MEMBERS)
                 .where(TASK_MEMBERS.TASK_ID.eq(taskId))
                 .and(TASK_MEMBERS.USER_ID.eq(userId))

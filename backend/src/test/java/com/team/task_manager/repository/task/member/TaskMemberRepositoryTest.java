@@ -120,7 +120,9 @@ class TaskMemberRepositoryTest {
     }
 
     // Создаёт задачу для проверки участников
-    private TaskDto createTask(String name) {
+    private TaskDto createTask(
+            String name
+    ) {
         return taskRepository.create(
                 new TaskDto(
                         null,

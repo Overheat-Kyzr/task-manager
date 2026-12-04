@@ -70,7 +70,12 @@ class TaskSorterTest {
         assertEquals(List.of(earlier, first, noDeadline), result);
     }
 
-    private static TaskDto task(Long id, String name, int priority, OffsetDateTime deadline) {
+    private static TaskDto task(
+            Long id,
+            String name,
+            int priority,
+            OffsetDateTime deadline
+    ) {
         return new TaskDto(
                 id,
                 10L,

@@ -29,7 +29,9 @@ public class TaskImportReader {
     private final ObjectMapper objectMapper;
     private final Validator validator;
 
-    public List<CreateTaskRequest> read(MultipartFile file) {
+    public List<CreateTaskRequest> read(
+            MultipartFile file
+    ) {
         String filename = file.getOriginalFilename();
         String normalizedFilename = filename == null ? "" : filename.toLowerCase(Locale.ROOT);
         if (!normalizedFilename.endsWith(".json") && !normalizedFilename.endsWith(".csv")) {
@@ -68,7 +70,9 @@ public class TaskImportReader {
                 .toList();
     }
 
-    private String readContent(MultipartFile file) {
+    private String readContent(
+            MultipartFile file
+    ) {
         try {
             String content = new String(
                     file.getBytes(),
@@ -86,7 +90,9 @@ public class TaskImportReader {
         }
     }
 
-    private List<ImportedTask> readJson(String content) {
+    private List<ImportedTask> readJson(
+            String content
+    ) {
         try {
             JsonTask[] tasks = objectMapper.readerFor(JsonTask[].class)
                     .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
@@ -122,7 +128,9 @@ public class TaskImportReader {
         }
     }
 
-    private List<ImportedTask> readCsv(String content) {
+    private List<ImportedTask> readCsv(
+            String content
+    ) {
         CSVFormat format = CSVFormat.RFC4180.builder()
                 .setHeader()
                 .setSkipHeaderRecord(true)
@@ -172,7 +180,9 @@ public class TaskImportReader {
         return tasks;
     }
 
-    private CreateTaskRequest csvTask(CSVRecord record) {
+    private CreateTaskRequest csvTask(
+            CSVRecord record
+    ) {
         String priority = record.get("priority");
         String deadline = record.get("deadline");
         return new CreateTaskRequest(
@@ -184,7 +194,9 @@ public class TaskImportReader {
         );
     }
 
-    private OffsetDateTime parseDeadline(String value) {
+    private OffsetDateTime parseDeadline(
+            String value
+    ) {
         return value == null ? null : OffsetDateTime.parse(value);
     }
 

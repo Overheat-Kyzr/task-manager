@@ -25,7 +25,9 @@ public class SecurityConfig {
     private final ObjectMapper objectMapper;
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(
+            HttpSecurity http
+    ) throws Exception {
         return http.csrf(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(
                         authorize -> authorize
@@ -37,8 +39,11 @@ public class SecurityConfig {
                                 .authenticated()
                 )
                 .exceptionHandling(
-                        exceptions -> exceptions
-                                .authenticationEntryPoint((request, response, exception) -> {
+                        exceptions -> exceptions.authenticationEntryPoint(
+                                (
+                                        request,
+                                        response,
+                                        exception) -> {
                                     response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                                     response.setContentType(MediaType.APPLICATION_JSON_VALUE);
                                     objectMapper.writeValue(
@@ -49,19 +54,27 @@ public class SecurityConfig {
                                                     "Требуется аутентификация"
                                             )
                                     );
-                                })
-                                .accessDeniedHandler((request, response, exception) -> {
-                                    response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-                                    response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-                                    objectMapper.writeValue(
-                                            response.getOutputStream(),
-                                            new ErrorResponse(
-                                                    HttpServletResponse.SC_FORBIDDEN,
-                                                    "ACCESS_DENIED",
-                                                    "Недостаточно прав для выполнения действия"
-                                            )
-                                    );
-                                })
+                                }
+                        )
+                                .accessDeniedHandler(
+                                        (
+                                                request,
+                                                response,
+                                                exception) -> {
+                                            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                                            response.setContentType(
+                                                    MediaType.APPLICATION_JSON_VALUE
+                                            );
+                                            objectMapper.writeValue(
+                                                    response.getOutputStream(),
+                                                    new ErrorResponse(
+                                                            HttpServletResponse.SC_FORBIDDEN,
+                                                            "ACCESS_DENIED",
+                                                            "Недостаточно прав для выполнения действия"
+                                                    )
+                                            );
+                                        }
+                                )
                 )
                 .build();
     }

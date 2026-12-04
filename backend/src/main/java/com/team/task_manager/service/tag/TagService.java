@@ -19,7 +19,9 @@ public class TagService {
     }
 
     @Transactional(readOnly = true)
-    public TagDto findById(Long tagId) {
+    public TagDto findById(
+            Long tagId
+    ) {
         return tagRepository.findById(tagId)
                 .orElseThrow(() -> new TagNotFoundException(tagId));
     }

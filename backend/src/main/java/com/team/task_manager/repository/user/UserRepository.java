@@ -4,9 +4,16 @@ import com.team.task_manager.repository.user.entity.UserDto;
 import java.util.Optional;
 
 public interface UserRepository {
-    Optional<UserDto> findById(Long userId);
+    Optional<UserDto> findById(
+            Long userId
+    );
 
-    Optional<UserDto> findByUsername(String username);
+    Optional<UserDto> findByUsername(
+            String username
+    );
 
-    UserDto create(String username, String passwordHash);
+    UserDto create(
+            String username,
+            String passwordHash
+    );
 }

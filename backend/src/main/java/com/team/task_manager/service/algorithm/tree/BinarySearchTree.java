@@ -12,7 +12,9 @@ public class BinarySearchTree<T> {
         Node<T> left;
         int height;
 
-        Node(T data) {
+        Node(
+                T data
+        ) {
             this.data = data;
             this.height = 1;
         }
@@ -21,27 +23,40 @@ public class BinarySearchTree<T> {
     private Node<T> root;
     private Comparator<T> comparator;
 
-    public BinarySearchTree(Comparator<T> comparator) {
+    public BinarySearchTree(
+            Comparator<T> comparator
+    ) {
         this.comparator = comparator;
     }
 
-    private int height(Node<T> node) {
+    private int height(
+            Node<T> node
+    ) {
         return (node == null) ? 0 : node.height;
     }
 
-    private void updateHeight(Node<T> node) {
+    private void updateHeight(
+            Node<T> node
+    ) {
         node.height = 1 + Math.max(height(node.left), height(node.right));
     }
 
-    private int getBalance(Node<T> node) {
+    private int getBalance(
+            Node<T> node
+    ) {
         return (node == null) ? 0 : height(node.left) - height(node.right);
     }
 
-    public void insert(T item) {
+    public void insert(
+            T item
+    ) {
         root = insertRecurs(root, item);
     }
 
-    private Node<T> insertRecurs(Node<T> current, T item) {
+    private Node<T> insertRecurs(
+            Node<T> current,
+            T item
+    ) {
         if (current == null) {
             return new Node<>(item);
         }
@@ -77,7 +92,9 @@ public class BinarySearchTree<T> {
         return current;
     }
 
-    public List<T> getTopN(int n) {
+    public List<T> getTopN(
+            int n
+    ) {
         List<T> result = new ArrayList<>();
 
         collectTopN(root, result, n);
@@ -85,7 +102,11 @@ public class BinarySearchTree<T> {
         return result;
     }
 
-    private void collectTopN(Node<T> current, List<T> result, int n) {
+    private void collectTopN(
+            Node<T> current,
+            List<T> result,
+            int n
+    ) {
         if (current == null || result.size() >= n) {
             return;
         }
@@ -99,7 +120,9 @@ public class BinarySearchTree<T> {
         collectTopN(current.left, result, n);
     }
 
-    private Node<T> rightRotate(Node<T> a) {
+    private Node<T> rightRotate(
+            Node<T> a
+    ) {
         Node<T> b = a.left;
         Node<T> bR = b.right;
 
@@ -112,7 +135,9 @@ public class BinarySearchTree<T> {
         return b;
     }
 
-    private Node<T> leftRotate(Node<T> a) {
+    private Node<T> leftRotate(
+            Node<T> a
+    ) {
         Node<T> b = a.right;
         Node<T> bL = b.left;
 
@@ -129,7 +154,9 @@ public class BinarySearchTree<T> {
         return root == null;
     }
 
-    private Node<T> rebalance(Node<T> node) {
+    private Node<T> rebalance(
+            Node<T> node
+    ) {
         updateHeight(node);
         int balance = getBalance(node);
 
@@ -168,7 +195,9 @@ public class BinarySearchTree<T> {
         return maxValue;
     }
 
-    private Node<T> removeMax(Node<T> node) {
+    private Node<T> removeMax(
+            Node<T> node
+    ) {
         if (node == null) {
             return null;
         }

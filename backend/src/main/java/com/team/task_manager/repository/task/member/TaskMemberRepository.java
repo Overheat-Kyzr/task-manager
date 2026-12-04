@@ -6,15 +6,34 @@ import java.util.List;
 import java.util.Optional;
 
 public interface TaskMemberRepository {
-    Optional<TaskMemberRole> findRole(Long taskId, Long userId);
+    Optional<TaskMemberRole> findRole(
+            Long taskId,
+            Long userId
+    );
 
-    List<TaskMemberDto> findAll(Long taskId);
+    List<TaskMemberDto> findAll(
+            Long taskId
+    );
 
-    void add(Long taskId, Long userId, TaskMemberRole role);
+    void add(
+            Long taskId,
+            Long userId,
+            TaskMemberRole role
+    );
 
-    void addOwners(List<Long> taskIds, Long userId);
+    void addOwners(
+            List<Long> taskIds,
+            Long userId
+    );
 
-    boolean updateRole(Long taskId, Long userId, TaskMemberRole role);
+    boolean updateRole(
+            Long taskId,
+            Long userId,
+            TaskMemberRole role
+    );
 
-    boolean delete(Long taskId, Long userId);
+    boolean delete(
+            Long taskId,
+            Long userId
+    );
 }

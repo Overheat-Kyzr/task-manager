@@ -20,8 +20,9 @@ public class DatabaseAuthenticationProvider implements AuthenticationProvider {
     private final PasswordEncoder passwordEncoder;
 
     @Override
-    public Authentication authenticate(Authentication authentication)
-            throws AuthenticationException {
+    public Authentication authenticate(
+            Authentication authentication
+    ) throws AuthenticationException {
         UserDto user = userRepository.findByUsername(authentication.getName())
                 .orElseThrow(() -> new BadCredentialsException("Invalid username or password"));
 
@@ -39,7 +40,9 @@ public class DatabaseAuthenticationProvider implements AuthenticationProvider {
     }
 
     @Override
-    public boolean supports(Class<?> authentication) {
+    public boolean supports(
+            Class<?> authentication
+    ) {
         return UsernamePasswordAuthenticationToken.class.isAssignableFrom(authentication);
     }
 }

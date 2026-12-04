@@ -254,7 +254,9 @@ class TaskRepositoryTest {
     }
 
     // Создаёт задачу с заполненными основными полями
-    private TaskDto createTask(String name) {
+    private TaskDto createTask(
+            String name
+    ) {
         return repository.create(
                 new TaskDto(
                         null,

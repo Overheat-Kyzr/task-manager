@@ -49,7 +49,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(TaskImportException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public ErrorResponse handleTaskImport(TaskImportException exception) {
+    public ErrorResponse handleTaskImport(
+            TaskImportException exception
+    ) {
         return new ErrorResponse(
                 400,
                 "IMPORT_VALIDATION_ERROR",
@@ -73,7 +75,9 @@ public class GlobalExceptionHandler {
                 MissingServletRequestParameterException.class}
     )
     @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public ErrorResponse handleInvalidRequest(Exception exception) {
+    public ErrorResponse handleInvalidRequest(
+            Exception exception
+    ) {
         return new ErrorResponse(
                 HttpStatus.BAD_REQUEST.value(),
                 "VALIDATION_ERROR",
@@ -83,7 +87,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(InvalidTaskFilterException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public ErrorResponse handleInvalidTaskFilter(InvalidTaskFilterException exception) {
+    public ErrorResponse handleInvalidTaskFilter(
+            InvalidTaskFilterException exception
+    ) {
         return new ErrorResponse(
                 HttpStatus.BAD_REQUEST.value(),
                 "INVALID_TASK_FILTER",
@@ -93,7 +99,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(TaskSelfDependencyException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public ErrorResponse handleTaskSelfDependency(TaskSelfDependencyException exception) {
+    public ErrorResponse handleTaskSelfDependency(
+            TaskSelfDependencyException exception
+    ) {
         return new ErrorResponse(
                 HttpStatus.BAD_REQUEST.value(),
                 "TASK_SELF_DEPENDENCY",
@@ -115,7 +123,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(TaskCompletionBlockedException.class)
     @ResponseStatus(HttpStatus.CONFLICT)
-    public ErrorResponse handleTaskCompletionBlocked(TaskCompletionBlockedException exception) {
+    public ErrorResponse handleTaskCompletionBlocked(
+            TaskCompletionBlockedException exception
+    ) {
         return new ErrorResponse(
                 HttpStatus.CONFLICT.value(),
                 "TASK_COMPLETION_BLOCKED",
@@ -125,7 +135,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(TaskDependencyCycleException.class)
     @ResponseStatus(HttpStatus.CONFLICT)
-    public ErrorResponse handleTaskDependencyCycle(TaskDependencyCycleException exception) {
+    public ErrorResponse handleTaskDependencyCycle(
+            TaskDependencyCycleException exception
+    ) {
         return new ErrorResponse(
                 HttpStatus.CONFLICT.value(),
                 "TASK_DEPENDENCY_CYCLE",
@@ -135,7 +147,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(TaskDependencyNotFoundException.class)
     @ResponseStatus(HttpStatus.NOT_FOUND)
-    public ErrorResponse handleTaskDependencyNotFound(TaskDependencyNotFoundException exception) {
+    public ErrorResponse handleTaskDependencyNotFound(
+            TaskDependencyNotFoundException exception
+    ) {
         return new ErrorResponse(
                 HttpStatus.NOT_FOUND.value(),
                 "TASK_DEPENDENCY_NOT_FOUND",
@@ -145,7 +159,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(AuthenticationException.class)
     @ResponseStatus(HttpStatus.UNAUTHORIZED)
-    public ErrorResponse handleInvalidCredentials(AuthenticationException exception) {
+    public ErrorResponse handleInvalidCredentials(
+            AuthenticationException exception
+    ) {
         return new ErrorResponse(
                 HttpStatus.UNAUTHORIZED.value(),
                 "INVALID_CREDENTIALS",
@@ -155,7 +171,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(UsernameAlreadyExistsException.class)
     @ResponseStatus(HttpStatus.CONFLICT)
-    public ErrorResponse handleUsernameAlreadyExists(UsernameAlreadyExistsException exception) {
+    public ErrorResponse handleUsernameAlreadyExists(
+            UsernameAlreadyExistsException exception
+    ) {
         return new ErrorResponse(
                 HttpStatus.CONFLICT.value(),
                 "USERNAME_ALREADY_EXISTS",
@@ -185,7 +203,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     @ResponseStatus(HttpStatus.CONFLICT)
-    public ErrorResponse handleDataIntegrityViolation(DataIntegrityViolationException exception) {
+    public ErrorResponse handleDataIntegrityViolation(
+            DataIntegrityViolationException exception
+    ) {
         return new ErrorResponse(
                 HttpStatus.CONFLICT.value(),
                 "DATA_INTEGRITY_VIOLATION",
@@ -195,7 +215,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(TaskNotFoundException.class)
     @ResponseStatus(HttpStatus.NOT_FOUND)
-    public ErrorResponse handleTaskNotFound(TaskNotFoundException exception) {
+    public ErrorResponse handleTaskNotFound(
+            TaskNotFoundException exception
+    ) {
         return new ErrorResponse(
                 HttpStatus.NOT_FOUND.value(),
                 "TASK_NOT_FOUND",
@@ -205,7 +227,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(TaskAccessDeniedException.class)
     @ResponseStatus(HttpStatus.FORBIDDEN)
-    public ErrorResponse handleTaskAccessDenied(TaskAccessDeniedException exception) {
+    public ErrorResponse handleTaskAccessDenied(
+            TaskAccessDeniedException exception
+    ) {
         return new ErrorResponse(
                 HttpStatus.FORBIDDEN.value(),
                 "TASK_ACCESS_DENIED",
@@ -215,7 +239,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(TagNotFoundException.class)
     @ResponseStatus(HttpStatus.NOT_FOUND)
-    public ErrorResponse handleTagNotFound(TagNotFoundException exception) {
+    public ErrorResponse handleTagNotFound(
+            TagNotFoundException exception
+    ) {
         return new ErrorResponse(
                 HttpStatus.NOT_FOUND.value(),
                 "TAG_NOT_FOUND",
@@ -225,7 +251,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(TaskTagAlreadyExistsException.class)
     @ResponseStatus(HttpStatus.CONFLICT)
-    public ErrorResponse handleTaskTagAlreadyExists(TaskTagAlreadyExistsException exception) {
+    public ErrorResponse handleTaskTagAlreadyExists(
+            TaskTagAlreadyExistsException exception
+    ) {
         return new ErrorResponse(
                 HttpStatus.CONFLICT.value(),
                 "TASK_TAG_ALREADY_EXISTS",
@@ -235,7 +263,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(InvalidTaskMemberRoleException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public ErrorResponse handleInvalidTaskMemberRole(InvalidTaskMemberRoleException exception) {
+    public ErrorResponse handleInvalidTaskMemberRole(
+            InvalidTaskMemberRoleException exception
+    ) {
         return new ErrorResponse(
                 HttpStatus.BAD_REQUEST.value(),
                 "INVALID_TASK_MEMBER_ROLE",
@@ -245,7 +275,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(TaskMemberAlreadyExistsException.class)
     @ResponseStatus(HttpStatus.CONFLICT)
-    public ErrorResponse handleTaskMemberAlreadyExists(TaskMemberAlreadyExistsException exception) {
+    public ErrorResponse handleTaskMemberAlreadyExists(
+            TaskMemberAlreadyExistsException exception
+    ) {
         return new ErrorResponse(
                 HttpStatus.CONFLICT.value(),
                 "TASK_MEMBER_ALREADY_EXISTS",
@@ -255,7 +287,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(TaskMemberNotFoundException.class)
     @ResponseStatus(HttpStatus.NOT_FOUND)
-    public ErrorResponse handleTaskMemberNotFound(TaskMemberNotFoundException exception) {
+    public ErrorResponse handleTaskMemberNotFound(
+            TaskMemberNotFoundException exception
+    ) {
         return new ErrorResponse(
                 HttpStatus.NOT_FOUND.value(),
                 "TASK_MEMBER_NOT_FOUND",
@@ -265,7 +299,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(UserNotFoundException.class)
     @ResponseStatus(HttpStatus.NOT_FOUND)
-    public ErrorResponse handleUserNotFound(UserNotFoundException exception) {
+    public ErrorResponse handleUserNotFound(
+            UserNotFoundException exception
+    ) {
         return new ErrorResponse(
                 HttpStatus.NOT_FOUND.value(),
                 "USER_NOT_FOUND",
@@ -305,7 +341,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(NoResourceFoundException.class)
     @ResponseStatus(HttpStatus.NOT_FOUND)
-    public ErrorResponse handleNotFound(NoResourceFoundException exception) {
+    public ErrorResponse handleNotFound(
+            NoResourceFoundException exception
+    ) {
         return new ErrorResponse(
                 HttpStatus.NOT_FOUND.value(),
                 "NOT_FOUND",
@@ -315,7 +353,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     @ResponseStatus(HttpStatus.PAYLOAD_TOO_LARGE)
-    public ErrorResponse handleMaxUploadSize(MaxUploadSizeExceededException exception) {
+    public ErrorResponse handleMaxUploadSize(
+            MaxUploadSizeExceededException exception
+    ) {
         return new ErrorResponse(
                 HttpStatus.PAYLOAD_TOO_LARGE.value(),
                 "FILE_TOO_LARGE",
@@ -325,7 +365,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
-    public ErrorResponse handleUnexpectedError(Exception exception) {
+    public ErrorResponse handleUnexpectedError(
+            Exception exception
+    ) {
         log.error("Unexpected server error", exception);
 
         return new ErrorResponse(
@@ -337,7 +379,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(EmptyTaskListException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public ErrorResponse handleEmptyTaskListException(EmptyTaskListException exception) {
+    public ErrorResponse handleEmptyTaskListException(
+            EmptyTaskListException exception
+    ) {
         return new ErrorResponse(
                 HttpStatus.BAD_REQUEST.value(),
                 "EMPTY_TASK_LIST",
@@ -347,7 +391,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(NullComparatorException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public ErrorResponse handleNullComparatorException(NullComparatorException exception) {
+    public ErrorResponse handleNullComparatorException(
+            NullComparatorException exception
+    ) {
         return new ErrorResponse(
                 HttpStatus.BAD_REQUEST.value(),
                 "NULL_COMPARATOR",

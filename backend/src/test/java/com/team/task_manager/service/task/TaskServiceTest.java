@@ -131,7 +131,8 @@ class TaskServiceTest {
                 ), null, SortDirection.ASC, SortAlgorithm.MERGE
         );
 
-        assertEquals(List.of(task), result);
+        assertEquals(List.of(task), result.result());
+        assertTrue(result.executionTimeMs() >= 0);
     }
 
     // Проверяет применение фильтра и сортировки к задачам пользователя
@@ -159,7 +160,8 @@ class TaskServiceTest {
                 ), TaskSortField.PRIORITY, SortDirection.DESC, SortAlgorithm.MERGE
         );
 
-        assertEquals(List.of(task), result);
+        assertEquals(List.of(task), result.result());
+        assertTrue(result.executionTimeMs() >= 0);
     }
 
     // Проверяет получение задачи по ID с проверкой доступа

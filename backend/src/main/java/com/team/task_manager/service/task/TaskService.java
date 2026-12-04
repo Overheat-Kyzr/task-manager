@@ -13,6 +13,8 @@ import com.team.task_manager.repository.task.TaskRepository;
 import com.team.task_manager.repository.task.entity.TaskDependencyDto;
 import com.team.task_manager.repository.task.entity.TaskDto;
 import com.team.task_manager.repository.task.entity.TaskUpdateDto;
+import com.team.task_manager.service.algorithm.AlgorithmResult;
+import com.team.task_manager.service.algorithm.AlgorithmTimer;
 import com.team.task_manager.service.algorithm.graph.AdjacencyMatrixGraph;
 import com.team.task_manager.service.algorithm.tree.BinarySearchTree;
 import com.team.task_manager.service.algorithm.tree.TaskPrefixTree;
@@ -50,21 +52,21 @@ public class TaskService {
     }
 
     @Transactional(readOnly = true)
-    public List<TaskDto> findAll(
+    public AlgorithmResult<List<TaskDto>> findAll(
             Long userId,
             TaskFilterCriteria filterCriteria,
             TaskSortField sortField,
             SortDirection sortDirection,
             SortAlgorithm sortAlgorithm
     ) {
-        List<TaskDto> filteredTasks = taskFilter
-                .filter(taskRepository.findAllByUserId(userId), filterCriteria);
-
-        if (sortField == null) {
-            return filteredTasks;
-        }
-
-        return taskSorter.sort(filteredTasks, sortAlgorithm, sortField, sortDirection);
+        List<TaskDto> tasks = taskRepository.findAllByUserId(userId);
+        return AlgorithmTimer.measure(() -> {
+            List<TaskDto> filteredTasks = taskFilter.filter(tasks, filterCriteria);
+            if (sortField == null) {
+                return filteredTasks;
+            }
+            return taskSorter.sort(filteredTasks, sortAlgorithm, sortField, sortDirection);
+        });
     }
 
     @Transactional(readOnly = true)
@@ -222,9 +224,20 @@ public class TaskService {
     }
 
     @Transactional(readOnly = true)
-    public List<TaskDto> getTopNPriorityTasks(Long userId, int n, TopNAlgorithm algorithmType) {
+    public AlgorithmResult<List<TaskDto>> getTopNPriorityTasks(
+            Long userId,
+            int n,
+            TopNAlgorithm algorithmType
+    ) {
         List<TaskDto> tasks = taskRepository.findAllByUserId(userId);
+        return AlgorithmTimer.measure(() -> selectTopNPriorityTasks(tasks, n, algorithmType));
+    }
 
+    private List<TaskDto> selectTopNPriorityTasks(
+            List<TaskDto> tasks,
+            int n,
+            TopNAlgorithm algorithmType
+    ) {
         int limit = Math.min(n, tasks.size());
 
         Comparator<TaskDto> sortComparator = Comparator
@@ -257,8 +270,12 @@ public class TaskService {
     }
 
     @Transactional(readOnly = true)
-    public List<TaskDto> getRecommendedOrder(Long userId) {
+    public AlgorithmResult<List<TaskDto>> getRecommendedOrder(Long userId) {
         List<TaskDto> allTasks = taskRepository.findAllByUserId(userId);
+        return AlgorithmTimer.measure(() -> buildRecommendedOrder(allTasks));
+    }
+
+    private List<TaskDto> buildRecommendedOrder(List<TaskDto> allTasks) {
         List<TaskDto> activeTasks = allTasks.stream()
                 .filter(
                         task -> task
@@ -365,18 +382,18 @@ public class TaskService {
     }
 
     @Transactional(readOnly = true)
-    public List<TaskDto> searchTasksByName(Long userId, String name) {
+    public AlgorithmResult<List<TaskDto>> searchTasksByName(Long userId, String name) {
         if (name == null || name.isBlank()) {
-            return List.of();
+            return AlgorithmTimer.measure(List::of);
         }
-
-        TaskPrefixTree prefixTree = new TaskPrefixTree();
 
         List<TaskDto> tasks = taskRepository.findAllByUserId(userId);
-        for (TaskDto task : tasks) {
-            prefixTree.insert(task);
-        }
-
-        return prefixTree.search(name);
+        return AlgorithmTimer.measure(() -> {
+            TaskPrefixTree prefixTree = new TaskPrefixTree();
+            for (TaskDto task : tasks) {
+                prefixTree.insert(task);
+            }
+            return prefixTree.search(name);
+        });
     }
 }

@@ -1,5 +1,6 @@
 package com.team.task_manager.controller.task;
 
+import com.team.task_manager.controller.entity.response.AlgorithmResponse;
 import com.team.task_manager.controller.task.entity.TaskApiStatus;
 import com.team.task_manager.controller.task.entity.TaskMapper;
 import com.team.task_manager.controller.task.entity.request.AddTaskMemberRequest;
@@ -66,7 +67,7 @@ public class TaskController {
     }
 
     @GetMapping
-    public List<TaskListItemResponse> findAll(@AuthenticationPrincipal
+    public AlgorithmResponse<List<TaskListItemResponse>> findAll(@AuthenticationPrincipal
     AuthenticatedUser user, @RequestParam(required = false)
     TaskApiStatus status,
             @RequestParam(required = false)
@@ -92,8 +93,8 @@ public class TaskController {
             @RequestParam(defaultValue = "MERGE")
             SortAlgorithm algorithm
     ) {
-        return taskService
-                .findAll(
+        return taskMapper.toListResponse(
+                taskService.findAll(
                         user.id(), new TaskFilterCriteria(
                                 taskMapper.toDatabaseStatus(status),
                                 priority,
@@ -101,9 +102,7 @@ public class TaskController {
                                 deadlineTo
                         ), sortBy, direction, algorithm
                 )
-                .stream()
-                .map(taskMapper::toListItemResponse)
-                .toList();
+        );
     }
 
     @GetMapping("/{taskId}")
@@ -339,8 +338,9 @@ public class TaskController {
     }
 
     @GetMapping("/top-priority")
-    public List<TaskListItemResponse> getTopNPriorityTasks(@AuthenticationPrincipal
-    AuthenticatedUser user,
+    public AlgorithmResponse<List<TaskListItemResponse>> getTopNPriorityTasks(
+            @AuthenticationPrincipal
+            AuthenticatedUser user,
             @RequestParam(defaultValue = "5")
             @Min(
                     value = 1,
@@ -350,28 +350,19 @@ public class TaskController {
             @RequestParam(defaultValue = "BST")
             TopNAlgorithm algorithm
     ) {
-        return taskService.getTopNPriorityTasks(user.id(), n, algorithm)
-                .stream()
-                .map(taskMapper::toListItemResponse)
-                .toList();
+        return taskMapper.toListResponse(taskService.getTopNPriorityTasks(user.id(), n, algorithm));
     }
 
     @GetMapping("/recommended")
-    public List<TaskListItemResponse> getRecommended(@AuthenticationPrincipal
+    public AlgorithmResponse<List<TaskListItemResponse>> getRecommended(@AuthenticationPrincipal
     AuthenticatedUser user) {
-        return taskService.getRecommendedOrder(user.id())
-                .stream()
-                .map(taskMapper::toListItemResponse)
-                .toList();
+        return taskMapper.toListResponse(taskService.getRecommendedOrder(user.id()));
     }
 
     @GetMapping("/search")
-    public List<TaskListItemResponse> searchTasks(@AuthenticationPrincipal
+    public AlgorithmResponse<List<TaskListItemResponse>> searchTasks(@AuthenticationPrincipal
     AuthenticatedUser user, @RequestParam
     String name) {
-        return taskService.searchTasksByName(user.id(), name)
-                .stream()
-                .map(taskMapper::toListItemResponse)
-                .toList();
+        return taskMapper.toListResponse(taskService.searchTasksByName(user.id(), name));
     }
 }

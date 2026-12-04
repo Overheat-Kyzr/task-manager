@@ -32,9 +32,10 @@ class TaskPlanningTest {
         TaskDto medium = task(3L, 5);
         when(repository.findAllByUserId(10L)).thenReturn(List.of(low, high, medium));
 
-        assertEquals(
-                List.of(high, medium), service.getTopNPriorityTasks(10L, 2, TopNAlgorithm.BST)
-        );
+        var result = service.getTopNPriorityTasks(10L, 2, TopNAlgorithm.BST);
+
+        assertEquals(List.of(high, medium), result.result());
+        assertTrue(result.executionTimeMs() >= 0);
     }
 
     // Проверяет одинаковый порядок Top N для дерева и трёх сортировок
@@ -68,10 +69,22 @@ class TaskPlanningTest {
                 .thenReturn(List.of(withoutDeadline, sameDeadline, withDeadline));
         List<TaskDto> expected = List.of(withDeadline, sameDeadline, withoutDeadline);
 
-        assertEquals(expected, service.getTopNPriorityTasks(10L, 10, TopNAlgorithm.BST));
-        assertEquals(expected, service.getTopNPriorityTasks(10L, 10, TopNAlgorithm.QUICK));
-        assertEquals(expected, service.getTopNPriorityTasks(10L, 10, TopNAlgorithm.MERGE));
-        assertEquals(expected, service.getTopNPriorityTasks(10L, 10, TopNAlgorithm.INSERTION));
+        assertEquals(
+                expected, service.getTopNPriorityTasks(10L, 10, TopNAlgorithm.BST)
+                        .result()
+        );
+        assertEquals(
+                expected, service.getTopNPriorityTasks(10L, 10, TopNAlgorithm.QUICK)
+                        .result()
+        );
+        assertEquals(
+                expected, service.getTopNPriorityTasks(10L, 10, TopNAlgorithm.MERGE)
+                        .result()
+        );
+        assertEquals(
+                expected, service.getTopNPriorityTasks(10L, 10, TopNAlgorithm.INSERTION)
+                        .result()
+        );
     }
 
     // Проверяет, что зависимость идёт раньше задачи независимо от приоритета
@@ -91,7 +104,10 @@ class TaskPlanningTest {
         when(repository.findAllByUserId(10L))
                 .thenReturn(List.of(dependent, dependency, independent));
 
-        assertEquals(List.of(independent, dependency, dependent), service.getRecommendedOrder(10L));
+        var result = service.getRecommendedOrder(10L);
+
+        assertEquals(List.of(independent, dependency, dependent), result.result());
+        assertTrue(result.executionTimeMs() >= 0);
     }
 
     // Проверяет выбор открывшейся задачи с высоким приоритетом на следующем шаге
@@ -111,7 +127,10 @@ class TaskPlanningTest {
         when(repository.findAllByUserId(10L))
                 .thenReturn(List.of(dependent, independent, dependency));
 
-        assertEquals(List.of(dependency, dependent, independent), service.getRecommendedOrder(10L));
+        assertEquals(
+                List.of(dependency, dependent, independent), service.getRecommendedOrder(10L)
+                        .result()
+        );
     }
 
     // Проверяет исключение завершённых задач из рекомендаций
@@ -131,7 +150,10 @@ class TaskPlanningTest {
         TaskDto active = task(2L, 1);
         when(repository.findAllByUserId(10L)).thenReturn(List.of(completed, active));
 
-        assertEquals(List.of(active), service.getRecommendedOrder(10L));
+        assertEquals(
+                List.of(active), service.getRecommendedOrder(10L)
+                        .result()
+        );
     }
 
     // Проверяет блокировку задачи и её потомка скрытой невыполненной зависимостью
@@ -158,7 +180,10 @@ class TaskPlanningTest {
         TaskDto independent = task(3L, 1);
         when(repository.findAllByUserId(10L)).thenReturn(List.of(blocked, dependent, independent));
 
-        assertEquals(List.of(independent), service.getRecommendedOrder(10L));
+        assertEquals(
+                List.of(independent), service.getRecommendedOrder(10L)
+                        .result()
+        );
     }
 
     // Проверяет отсутствие блокировки при завершённой скрытой зависимости
@@ -175,7 +200,10 @@ class TaskPlanningTest {
         );
         when(repository.findAllByUserId(10L)).thenReturn(List.of(active));
 
-        assertEquals(List.of(active), service.getRecommendedOrder(10L));
+        assertEquals(
+                List.of(active), service.getRecommendedOrder(10L)
+                        .result()
+        );
     }
 
     // Проверяет исключение при цикле в рекомендациях
@@ -201,7 +229,10 @@ class TaskPlanningTest {
         );
         when(repository.findAllByUserId(10L)).thenReturn(List.of(first, second));
 
-        assertThrows(TaskDependencyCycleException.class, () -> service.getRecommendedOrder(10L));
+        assertThrows(
+                TaskDependencyCycleException.class, () -> service.getRecommendedOrder(10L)
+                        .result()
+        );
     }
 
     // Проверяет пустые рекомендации и Top N при отсутствии задач
@@ -209,8 +240,14 @@ class TaskPlanningTest {
     void emptyTaskListGivesEmptyRecommendationsAndTopN() {
         when(repository.findAllByUserId(10L)).thenReturn(List.of());
 
-        assertEquals(List.of(), service.getRecommendedOrder(10L));
-        assertEquals(List.of(), service.getTopNPriorityTasks(10L, 3, TopNAlgorithm.BST));
+        assertEquals(
+                List.of(), service.getRecommendedOrder(10L)
+                        .result()
+        );
+        assertEquals(
+                List.of(), service.getTopNPriorityTasks(10L, 3, TopNAlgorithm.BST)
+                        .result()
+        );
     }
 
     // Проверяет поиск по названию среди задач пользователя
@@ -229,7 +266,21 @@ class TaskPlanningTest {
         );
         when(repository.findAllByUserId(10L)).thenReturn(List.of(report, task(2L, 5)));
 
-        assertEquals(List.of(report), service.searchTasksByName(10L, "отч"));
+        var result = service.searchTasksByName(10L, "отч");
+
+        assertEquals(List.of(report), result.result());
+        assertTrue(result.executionTimeMs() >= 0);
+    }
+
+    // Проверяет пустой результат и время без загрузки задач для пустого поискового
+    // запроса
+    @Test
+    void blankSearchSkipsLoadingAndReturnsMeasuredResult() {
+        var result = service.searchTasksByName(10L, "   ");
+
+        assertEquals(List.of(), result.result());
+        assertTrue(result.executionTimeMs() >= 0);
+        verifyNoInteractions(repository);
     }
 
     private static TaskDto task(Long id, int priority) {

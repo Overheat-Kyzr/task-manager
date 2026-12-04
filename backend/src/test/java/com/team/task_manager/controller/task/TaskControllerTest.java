@@ -22,6 +22,7 @@ import com.team.task_manager.jooq.generated.enums.TaskMemberRole;
 import com.team.task_manager.jooq.generated.enums.TaskStatus;
 import com.team.task_manager.repository.task.entity.TaskDto;
 import com.team.task_manager.repository.task.entity.TaskMemberDto;
+import com.team.task_manager.service.algorithm.AlgorithmResult;
 import com.team.task_manager.service.security.entity.AuthenticatedUser;
 import com.team.task_manager.service.task.TaskMemberService;
 import com.team.task_manager.service.task.TaskService;
@@ -29,6 +30,7 @@ import com.team.task_manager.service.task.entity.filter.TaskFilterCriteria;
 import com.team.task_manager.service.task.entity.sort.SortAlgorithm;
 import com.team.task_manager.service.task.entity.sort.SortDirection;
 import com.team.task_manager.service.task.entity.sort.TaskSortField;
+import com.team.task_manager.service.task.entity.sort.TopNAlgorithm;
 import java.time.OffsetDateTime;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -148,7 +150,12 @@ class TaskControllerTest {
         when(
                 taskService
                         .findAll(USER_ID, emptyFilter, null, SortDirection.ASC, SortAlgorithm.MERGE)
-        ).thenReturn(java.util.List.of());
+        ).thenReturn(
+                new AlgorithmResult<>(
+                        java.util.List.of(),
+                        0
+                )
+        );
 
         mockMvc.perform(get("/tasks"))
                 .andExpect(status().isOk());
@@ -172,7 +179,12 @@ class TaskControllerTest {
                                 deadlineTo
                         ), TaskSortField.DEADLINE, SortDirection.DESC, SortAlgorithm.QUICK
                 )
-        ).thenReturn(java.util.List.of());
+        ).thenReturn(
+                new AlgorithmResult<>(
+                        java.util.List.of(),
+                        0
+                )
+        );
 
         mockMvc.perform(
                 get("/tasks").queryParam("status", "planned")
@@ -412,7 +424,8 @@ class TaskControllerTest {
         verify(taskService).delete(20L, USER_ID);
     }
 
-    // Проверяет отсутствие описания и участников в списке задач
+    // Проверяет список задач и время во всех четырёх ответах без описания и
+    // участников
     @Test
     void returnsTaskListWithoutLongDescription() throws Exception {
         TaskDto task = new TaskDto(
@@ -426,15 +439,32 @@ class TaskControllerTest {
                 null,
                 null
         );
-        when(taskService.findAll(eq(USER_ID), any(), any(), any(), any()))
-                .thenReturn(java.util.List.of(task));
+        when(taskService.findAll(eq(USER_ID), any(), any(), any(), any())).thenReturn(
+                new AlgorithmResult<>(
+                        java.util.List.of(task),
+                        1.42
+                )
+        );
 
-        mockMvc.perform(get("/tasks"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].id").value(20))
-                .andExpect(jsonPath("$[0].name").value("Task"))
-                .andExpect(jsonPath("$[0].description").doesNotExist())
-                .andExpect(jsonPath("$[0].members").doesNotExist());
+        var timedTasks = new AlgorithmResult<>(
+                java.util.List.of(task),
+                1.42
+        );
+        when(taskService.searchTasksByName(USER_ID, "Task")).thenReturn(timedTasks);
+        when(taskService.getTopNPriorityTasks(USER_ID, 5, TopNAlgorithm.BST))
+                .thenReturn(timedTasks);
+        when(taskService.getRecommendedOrder(USER_ID)).thenReturn(timedTasks);
+
+        for (String url : new String[]{"/tasks", "/tasks/search?name=Task", "/tasks/top-priority",
+                "/tasks/recommended"}) {
+            mockMvc.perform(get(url))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.result[0].id").value(20))
+                    .andExpect(jsonPath("$.result[0].name").value("Task"))
+                    .andExpect(jsonPath("$.result[0].description").doesNotExist())
+                    .andExpect(jsonPath("$.result[0].members").doesNotExist())
+                    .andExpect(jsonPath("$.executionTimeMs").value(1.42));
+        }
     }
 
     // Проверяет отказ при дробном приоритете до вызова сервиса

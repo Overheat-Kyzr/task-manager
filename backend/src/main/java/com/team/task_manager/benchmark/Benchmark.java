@@ -11,13 +11,15 @@ import com.team.task_manager.service.algorithm.tree.BinarySearchTree;
 import com.team.task_manager.service.algorithm.tree.TaskPrefixTree;
 import com.team.task_manager.jooq.generated.enums.TaskStatus;
 
+import java.util.Map;
+import java.util.Set;
 import java.util.List;
 import java.util.Random;
-import java.util.Set;
+import java.util.HashSet;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.time.OffsetDateTime;
+import java.util.stream.Collectors;
 
 public class Benchmark {
     private static final int[] SIZES = {100, 500, 1000, 5000, 10000, 50000};
@@ -114,62 +116,69 @@ public class Benchmark {
         long endSearch = System.nanoTime();
 
         System.out.printf(
-                "Вставка: %6.2f мс | Выборка Top-%d: %6.2f мс%n",
+                "Вставка: %6.2f мс | Выборка Top-%d: %6.2f мс | Итого: %6.2f мс%n",
                 (endInsert - startInsert) / 1_000_000.0, TOP_N,
-                (endSearch - startSearch) / 1_000_000.0
+                (endSearch - startSearch) / 1_000_000.0, (endSearch - startInsert) / 1_000_000.0
         );
 
         return topN;
     }
 
     private static void benchmarkSearch(List<TaskDto> tasks) {
-        TaskPrefixTree trie = new TaskPrefixTree();
+        String existQuery = "Task " + (tasks.size() / 2);
+        String missingQuery = "Task 100000";
+        String prefixQuery = "Ta";
 
+        List<Long> expectedExistIds = tasks.stream()
+                .filter(t -> hasWordWithPrefix(t.name(), existQuery))
+                .map(TaskDto::id)
+                .toList();
+        List<Long> expectedMissingIds = List.of();
+        List<Long> expectedPrefixIds = tasks.stream()
+                .map(TaskDto::id)
+                .toList();
+
+        TaskPrefixTree trie = new TaskPrefixTree();
         long startBuild = System.nanoTime();
         for (TaskDto task : tasks)
             trie.insert(task);
         long endBuild = System.nanoTime();
-        System.out.printf(
-                "  %-25s: %6.2f мс%n", "PrefixTree (Построение)",
-                (endBuild - startBuild) / 1_000_000.0
-        );
+        long buildTime = endBuild - startBuild;
 
-        String existQuery = "Task " + (tasks.size() / 2);
         long startSearch = System.nanoTime();
         List<TaskDto> existResult = trie.search(existQuery);
         long endSearch = System.nanoTime();
+        long searchExistTime = endSearch - startSearch;
 
-        System.out.printf(
-                "  %-25s: %6.2f мс%n", "PrefixTree (Поиск существующего)",
-                (endSearch - startSearch) / 1_000_000.0
-        );
-        if (existResult.isEmpty())
-            throw new RuntimeException(
-                    "ОШИБКА: Trie не нашел существующую задачу '" + existQuery + "'"
-            );
-
-        String missingQuery = "Task 100000";
         startSearch = System.nanoTime();
         List<TaskDto> missingResult = trie.search(missingQuery);
         endSearch = System.nanoTime();
+        long searchMissingTime = endSearch - startSearch;
 
-        System.out.printf(
-                "  %-25s: %6.2f мс%n", "PrefixTree (Поиск отсутсвующего)",
-                (endSearch - startSearch) / 1_000_000.0
-        );
-        if (!missingResult.isEmpty())
-            throw new RuntimeException("ОШИБКА: Trie нашел несуществующую задачу!");
-
-        String prefixQuery = "Ta";
         startSearch = System.nanoTime();
         List<TaskDto> prefixResult = trie.search(prefixQuery);
         endSearch = System.nanoTime();
+        long searchPrefixTime = endSearch - startSearch;
+
         System.out.printf(
-                "  %-25s: %6.2f мс%n", "PrefixTree (Поиск префикса)",
-                (endSearch - startSearch) / 1_000_000.0
+                "  %-25s: %6.2f мс%n", "PrefixTree (Построение)", (buildTime) / 1_000_000.0
         );
-        if (prefixResult.isEmpty())
-            throw new RuntimeException("ОШИБКА: Trie не нашел префикс '" + prefixQuery + "'");
+        System.out.printf(
+                "  %-25s: %6.2f мс%n", "PrefixTree (Построение + Поиск существующего)",
+                (buildTime + searchExistTime) / 1_000_000.0
+        );
+        System.out.printf(
+                "  %-25s: %6.2f мс%n", "PrefixTree (Построение + Поиск отсутствующего)",
+                (buildTime + searchMissingTime) / 1_000_000.0
+        );
+        System.out.printf(
+                "  %-25s: %6.2f мс%n", "PrefixTree (Построение + Поиск префикса)",
+                (buildTime + searchPrefixTime) / 1_000_000.0
+        );
+
+        checkSearchResult("поиск существующего", existResult, expectedExistIds);
+        checkSearchResult("поиск отсутствующего", missingResult, expectedMissingIds);
+        checkSearchResult("поиск префикса", prefixResult, expectedPrefixIds);
     }
 
     private static void benchmarkFilter(List<TaskDto> tasks) {
@@ -180,6 +189,11 @@ public class Benchmark {
                 null,
                 null
         );
+
+        List<Long> expectedIds = tasks.stream()
+                .filter(t -> t.priority() == 5)
+                .map(TaskDto::id)
+                .toList();
 
         long start = System.nanoTime();
         List<TaskDto> filtered = filter.filter(tasks, criteria);
@@ -200,6 +214,40 @@ public class Benchmark {
                 throw new RuntimeException("ОШИБКА: Фильтр вернул дубликат задачи!");
             }
         }
+
+        if (!uniqueIds.equals(new HashSet<>(expectedIds))) {
+            throw new IllegalStateException(
+                    "TaskFilter: не все задачи с priority=5 вернулись (ожидалось "
+                            + expectedIds.size() + ", получено " + uniqueIds.size() + ")"
+            );
+        }
+    }
+
+    private static boolean hasWordWithPrefix(String name, String prefix) {
+        for (String word : name.split("\\s+")) {
+            if (word.startsWith(prefix))
+                return true;
+        }
+        return false;
+    }
+
+    private static void checkSearchResult(
+            String name,
+            List<TaskDto> actual,
+            List<Long> expectedIds
+    ) {
+        Set<Long> actualIds = new HashSet<>();
+        for (TaskDto t : actual) {
+            if (!actualIds.add(t.id())) {
+                throw new IllegalStateException("trie " + name + ": дубликат ID " + t.id());
+            }
+        }
+        if (!actualIds.equals(new HashSet<>(expectedIds))) {
+            throw new IllegalStateException(
+                    "trie " + name + ": состав ID не совпадает (ожидалось " + expectedIds.size()
+                            + ", получено " + actualIds.size() + ")"
+            );
+        }
     }
 
     private static void runAndCheck(
@@ -212,20 +260,20 @@ public class Benchmark {
         long end = System.nanoTime();
 
         if (result.size() != originalTasks.size()) {
-            System.err.println(
-                    "ОШИБКА: " + name + " потерял элементы! Было " + originalTasks.size()
-                            + ", стало " + result.size()
+            throw new IllegalStateException(
+                    name + ": размер результата (" + result.size()
+                            + ") != размер исходного списка (" + originalTasks.size() + ")"
             );
         }
 
-        Set<Long> originalIds = new HashSet<>();
-        for (TaskDto t : originalTasks)
-            originalIds.add(t.id());
-        Set<Long> resultIds = new HashSet<>();
-        for (TaskDto t : result)
-            resultIds.add(t.id());
-        if (!originalIds.equals(resultIds)) {
-            throw new RuntimeException("ОШИБКА: " + name + " изменил состав ID!");
+        Map<Long, Long> originalIdCounts = originalTasks.stream()
+                .collect(Collectors.groupingBy(TaskDto::id, Collectors.counting()));
+        Map<Long, Long> resultIdCounts = result.stream()
+                .collect(Collectors.groupingBy(TaskDto::id, Collectors.counting()));
+        if (!originalIdCounts.equals(resultIdCounts)) {
+            throw new IllegalStateException(
+                    name + ": состав ID не совпадает (возможны дубли или потери)"
+            );
         }
 
         for (int i = 0; i < result.size() - 1; i++) {

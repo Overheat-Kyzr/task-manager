@@ -223,12 +223,23 @@ public class Benchmark {
         }
     }
 
-    private static boolean hasWordWithPrefix(String name, String prefix) {
-        for (String word : name.split("\\s+")) {
-            if (word.startsWith(prefix))
-                return true;
+    private static boolean hasWordWithPrefix(String name, String query) {
+        String[] nameWords = name.toLowerCase()
+                .split("\\s+");
+        String[] queryWords = query.toLowerCase()
+                .split("\\s+");
+        for (String qw : queryWords) {
+            boolean found = false;
+            for (String nw : nameWords) {
+                if (nw.startsWith(qw)) {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found)
+                return false;
         }
-        return false;
+        return true;
     }
 
     private static void checkSearchResult(

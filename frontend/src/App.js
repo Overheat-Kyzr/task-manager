@@ -55,6 +55,10 @@ function ExecutionTime({ label, value }) {
   return <p className="execution-time">{label} <strong>{milliseconds.format(value)} мс</strong></p>;
 }
 
+function TaskStatus({ status }) {
+  return <span className={`task-status task-status-${status}`}>{statuses[status]}</span>;
+}
+
 function Auth({ onLogin }) {
   const [register, setRegister] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -160,8 +164,9 @@ function TaskDetails({ task, tags, user, mutate, busy }) {
     <section className="box stack">
       <h3>Зависимости</h3>
       <p>Эти задачи нужно выполнить раньше текущей.</p>
-      {task.dependencies.length ? <ul>{task.dependencies.map(dep => <li key={dep.id}>
-        {dep.name} · {statuses[dep.status]}
+      {task.dependencies.length ? <ul className="record-list" role="list">{task.dependencies.map(dep => <li className="row" key={dep.id}>
+        <strong className="record-name">{dep.name}</strong>
+        <TaskStatus status={dep.status} />
         {canEdit && <button disabled={busy} className="secondary" onClick={() => mutate(base + '/dependencies/' + dep.id, 'DELETE')}>Убрать связь</button>}
       </li>)}</ul> : <p>Зависимостей пока нет.</p>}
     </section>
@@ -176,8 +181,9 @@ function TaskDetails({ task, tags, user, mutate, busy }) {
     <section className="box stack">
       <h3>Совместная работа</h3>
       <p>Редактор может менять заметку. Читатель может её просматривать.</p>
-      <ul>{task.members.map(member => <li key={member.userId}>
-        {member.username} · {member.role === 'owner' ? 'Владелец' : member.role === 'editor' ? 'Редактор' : 'Читатель'}
+      <ul className="record-list" role="list">{task.members.map(member => <li className="row" key={member.userId}>
+        <strong className="record-name">{member.username}</strong>
+        <span className="task-role">{roleLabels[member.role]}</span>
         {role === 'owner' && member.role !== 'owner' && <>
           <button disabled={busy} className="secondary" onClick={() => mutate(base + '/members/' + member.userId, 'PATCH', { role: member.role === 'editor' ? 'viewer' : 'editor' })}>Сделать {member.role === 'editor' ? 'читателем' : 'редактором'}</button>
           <button disabled={busy} className="secondary" onClick={() => mutate(base + '/members/' + member.userId, 'DELETE')}>Убрать доступ</button>
@@ -194,6 +200,56 @@ function TaskDetails({ task, tags, user, mutate, busy }) {
       </form>}
     </section>
   </div>;
+}
+
+function TaskRanking({ tasks, isPlan }) {
+  if (!tasks.length) return <p className="insight-empty">Задач пока нет.</p>;
+  return <ol className="ranking-list" role="list">
+    {tasks.map((task, index) => <li key={task.id}>
+      <span className="ranking-position" aria-hidden="true">{index + 1}</span>
+      <div className="ranking-task">
+        <h2>{task.name}</h2>
+        <div className="row">
+          <TaskStatus status={task.status} />
+          <span className="task-role">Приоритет {task.priority}</span>
+        </div>
+        {isPlan && task.dependencies.length > 0 && <div className="ranking-dependencies">
+          <h3>Сначала выполнить</h3>
+          <ul className="record-list" role="list">
+            {task.dependencies.map(dep => <li className="row" key={dep.id}>
+              <span className="record-name">{dep.name}</span>
+              <TaskStatus status={dep.status} />
+            </li>)}
+          </ul>
+        </div>}
+      </div>
+    </li>)}
+  </ol>;
+}
+
+function TaskStatistics({ data }) {
+  return <>
+    <dl className="statistics-summary">
+      <div><dt>Всего задач</dt><dd>{data.total}</dd></div>
+      {Object.entries(statuses).map(([status, title]) => <div key={status} className={`task-status-${status}`}>
+        <dt>{title}</dt><dd>{data[status]}</dd>
+      </div>)}
+      <div><dt>Не выполнено</dt><dd>{data.started + data.planned}</dd></div>
+    </dl>
+    <section className="priority-distribution" aria-labelledby="distribution-heading">
+      <h2 id="distribution-heading">Распределение по приоритетам</h2>
+      <ul role="list">
+        {Object.entries(data.priorityDistribution).sort(([a], [b]) => Number(b) - Number(a))
+          .map(([priority, count]) => <li key={priority}>
+            <span>Приоритет {priority}</span>
+            <span className="distribution-track" aria-hidden="true">
+              <span style={{ width: `${data.total ? count / data.total * 100 : 0}%` }} />
+            </span>
+            <strong>{count}</strong>
+          </li>)}
+      </ul>
+    </section>
+  </>;
 }
 
 function Insights({ tab }) {
@@ -215,7 +271,7 @@ function Insights({ tab }) {
   }, [tab, algorithm, count]);
   return <section className="panel stack">
     <h1>{tab === 'plan' ? 'Рекомендуемый порядок' : tab === 'top' ? 'Высший приоритет' : 'Статистика'}</h1>
-    {tab === 'top' && <div className="row">
+    {tab === 'top' && <div className="row insight-controls">
       <label>Алгоритм<select value={algorithm} onChange={event => setAlgorithm(event.target.value)}>{Object.entries(algorithms).map(([key, title]) => <option key={key} value={key}>{title}</option>)}</select></label>
       <form className="row" onSubmit={event => { event.preventDefault(); setCount(Number(countInput)); }}>
         <label>Количество задач<input type="number" min="1" max="2147483647" step="1" required
@@ -224,15 +280,10 @@ function Insights({ tab }) {
       </form>
     </div>}
     {error ? <p role="alert">{error}</p> : !result ? <p role="status">Загружаю…</p> : tab === 'stats'
-      ? <><p>Всего: {result.total} · Выполнено: {result.completed} · Не выполнено: {result.started + result.planned} · В работе: {result.started} · Запланировано: {result.planned}</p><ul>{Object.entries(result.priorityDistribution).map(([priority, total]) => <li key={priority}>Приоритет {priority}: {total}</li>)}</ul></>
+      ? <TaskStatistics data={result} />
       : <>
         <ExecutionTime label={tab === 'plan' ? 'Расчёт порядка' : 'Подбор задач'} value={result.executionTimeMs} />
-        {result.tasks.length ? <ol>{result.tasks.map(task => <li key={task.id}>
-          {task.name} · приоритет {task.priority}
-          {tab === 'plan' && task.dependencies.length > 0 && <ul>
-            {task.dependencies.map(dep => <li key={dep.id}>Сначала: {dep.name} · {statuses[dep.status]}</li>)}
-          </ul>}
-        </li>)}</ol> : <p>Задач пока нет.</p>}
+        <TaskRanking tasks={result.tasks} isPlan={tab === 'plan'} />
       </>}
   </section>;
 }
@@ -669,7 +720,7 @@ function Workspace({ user, onLogout }) {
           <div className="row">
             <span className="status-label">Статус</span>
             {role === 'viewer' ? (
-              <span className={`task-status task-status-${task.status}`}>{statuses[task.status]}</span>
+              <TaskStatus status={task.status} />
             ) : (
               <select className={`task-status task-status-${task.status}`}
                 aria-label={'Изменить статус задачи ' + task.name}

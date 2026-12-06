@@ -1,24 +1,40 @@
 package com.team.task_manager.controller.task.entity;
 
+import com.team.task_manager.controller.entity.response.AlgorithmResponse;
+import com.team.task_manager.controller.tag.entity.response.TagResponse;
 import com.team.task_manager.controller.task.entity.request.CreateTaskRequest;
 import com.team.task_manager.controller.task.entity.request.UpdateTaskRequest;
-import com.team.task_manager.controller.task.entity.response.TaskDetailsResponse;
 import com.team.task_manager.controller.task.entity.response.TaskDependencyResponse;
+import com.team.task_manager.controller.task.entity.response.TaskDetailsResponse;
 import com.team.task_manager.controller.task.entity.response.TaskListItemResponse;
-import com.team.task_manager.controller.tag.entity.response.TagResponse;
 import com.team.task_manager.controller.task.entity.response.TaskMemberResponse;
 import com.team.task_manager.jooq.generated.enums.TaskMemberRole;
 import com.team.task_manager.jooq.generated.enums.TaskStatus;
 import com.team.task_manager.repository.task.entity.TaskDto;
 import com.team.task_manager.repository.task.entity.TaskMemberDto;
 import com.team.task_manager.repository.task.entity.TaskUpdateDto;
+import com.team.task_manager.service.algorithm.AlgorithmResult;
 import java.util.List;
 import org.springframework.stereotype.Component;
 
 @Component
 public class TaskMapper {
 
-    public TaskDto toCreateDto(CreateTaskRequest request) {
+    public AlgorithmResponse<List<TaskListItemResponse>> toListResponse(
+            AlgorithmResult<List<TaskDto>> result
+    ) {
+        return new AlgorithmResponse<>(
+                result.result()
+                        .stream()
+                        .map(this::toListItemResponse)
+                        .toList(),
+                result.executionTimeMs()
+        );
+    }
+
+    public TaskDto toCreateDto(
+            CreateTaskRequest request
+    ) {
         return new TaskDto(
                 null,
                 null,
@@ -32,18 +48,30 @@ public class TaskMapper {
         );
     }
 
-    public TaskUpdateDto toUpdateDto(UpdateTaskRequest request) {
+    public TaskUpdateDto toUpdateDto(
+            UpdateTaskRequest request
+    ) {
         return new TaskUpdateDto(
-                request.name().orElse(null),
-                request.description().orElse(null),
-                request.priority().orElse(null),
-                toDatabaseStatus(request.status().orElse(null)),
-                request.deadline().orElse(null),
-                request.deadline().isPresent()
+                request.name()
+                        .orElse(null),
+                request.description()
+                        .orElse(null),
+                request.priority()
+                        .orElse(null),
+                toDatabaseStatus(
+                        request.status()
+                                .orElse(null)
+                ),
+                request.deadline()
+                        .orElse(null),
+                request.deadline()
+                        .isPresent()
         );
     }
 
-    public TaskListItemResponse toListItemResponse(TaskDto task) {
+    public TaskListItemResponse toListItemResponse(
+            TaskDto task
+    ) {
         return new TaskListItemResponse(
                 task.id(),
                 task.name(),
@@ -51,24 +79,38 @@ public class TaskMapper {
                 toApiStatus(task.status()),
                 task.deadline(),
                 task.createdAt(),
-                task.dependencies().stream()
-                        .map(dependency -> new TaskDependencyResponse(
-                                dependency.id(),
-                                dependency.name(),
-                                toApiStatus(dependency.status())
-                        ))
+                task.dependencies()
+                        .stream()
+                        .map(
+                                dependency -> new TaskDependencyResponse(
+                                        dependency.id(),
+                                        dependency.name(),
+                                        toApiStatus(dependency.status())
+                                )
+                        )
                         .toList(),
-                task.tags().stream()
-                        .map(tag -> new TagResponse(tag.id(), tag.name()))
+                task.tags()
+                        .stream()
+                        .map(
+                                tag -> new TagResponse(
+                                        tag.id(),
+                                        tag.name()
+                                )
+                        )
                         .toList()
         );
     }
 
-    public TaskDetailsResponse toDetailsResponse(TaskDto task) {
+    public TaskDetailsResponse toDetailsResponse(
+            TaskDto task
+    ) {
         return toDetailsResponse(task, List.of());
     }
 
-    public TaskDetailsResponse toDetailsResponse(TaskDto task, List<TaskMemberDto> members) {
+    public TaskDetailsResponse toDetailsResponse(
+            TaskDto task,
+            List<TaskMemberDto> members
+    ) {
         return new TaskDetailsResponse(
                 task.id(),
                 task.name(),
@@ -77,15 +119,24 @@ public class TaskMapper {
                 task.deadline(),
                 task.createdAt(),
                 task.description(),
-                task.dependencies().stream()
-                        .map(dependency -> new TaskDependencyResponse(
-                                dependency.id(),
-                                dependency.name(),
-                                toApiStatus(dependency.status())
-                        ))
+                task.dependencies()
+                        .stream()
+                        .map(
+                                dependency -> new TaskDependencyResponse(
+                                        dependency.id(),
+                                        dependency.name(),
+                                        toApiStatus(dependency.status())
+                                )
+                        )
                         .toList(),
-                task.tags().stream()
-                        .map(tag -> new TagResponse(tag.id(), tag.name()))
+                task.tags()
+                        .stream()
+                        .map(
+                                tag -> new TagResponse(
+                                        tag.id(),
+                                        tag.name()
+                                )
+                        )
                         .toList(),
                 members.stream()
                         .map(this::toMemberResponse)
@@ -93,19 +144,28 @@ public class TaskMapper {
         );
     }
 
-    public TaskMemberResponse toMemberResponse(TaskMemberDto member) {
+    public TaskMemberResponse toMemberResponse(
+            TaskMemberDto member
+    ) {
         return new TaskMemberResponse(
                 member.userId(),
                 member.username(),
-                TaskMemberApiRole.valueOf(member.role().getLiteral())
+                TaskMemberApiRole.valueOf(
+                        member.role()
+                                .getLiteral()
+                )
         );
     }
 
-    public TaskMemberRole toDatabaseRole(TaskMemberApiRole role) {
+    public TaskMemberRole toDatabaseRole(
+            TaskMemberApiRole role
+    ) {
         return TaskMemberRole.valueOf(role.name());
     }
 
-    public TaskStatus toDatabaseStatus(TaskApiStatus status) {
+    public TaskStatus toDatabaseStatus(
+            TaskApiStatus status
+    ) {
         if (status == null) {
             return null;
         }
@@ -117,7 +177,9 @@ public class TaskMapper {
         };
     }
 
-    private static TaskApiStatus toApiStatus(TaskStatus status) {
+    private static TaskApiStatus toApiStatus(
+            TaskStatus status
+    ) {
         return switch (status) {
             case planned -> TaskApiStatus.planned;
             case started -> TaskApiStatus.started;

@@ -6,11 +6,17 @@ import jakarta.validation.constraints.Size;
 
 public record LoginRequest(
         @NotBlank(message = "Имя пользователя не должно быть пустым")
-        @Size(max = 50, message = "Имя пользователя должно содержать не больше 50 символов")
+        @Size(
+                max = 50,
+                message = "Имя пользователя должно содержать не больше 50 символов"
+        )
         String username,
-
         @NotBlank(message = "Пароль не должен быть пустым")
-        @Size(min = 8, max = 32, message = "Пароль должен содержать от 8 до 32 символов")
+        @Size(
+                min = 8,
+                max = 32,
+                message = "Пароль должен содержать от 8 до 32 символов"
+        )
         @Pattern(
                 regexp = "[\\x20-\\x7EА-Яа-яЁё]*",
                 message = "Допустимы только русские и английские буквы, цифры, пробелы и стандартные спецсимволы"

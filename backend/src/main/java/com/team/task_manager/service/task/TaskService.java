@@ -1,42 +1,38 @@
 package com.team.task_manager.service.task;
 
-import java.util.Map;
-import java.util.Set;
-import java.util.List;
-import java.util.Queue;
-import java.util.LinkedList;
-
+import com.team.task_manager.controller.error.exception.sort.UnsupportedSortAlgorithmException;
+import com.team.task_manager.controller.error.exception.tag.TaskTagAlreadyExistsException;
 import com.team.task_manager.controller.error.exception.task.TaskCompletionBlockedException;
-
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.HashSet;
-
-import com.team.task_manager.controller.error.exception.task.TaskAccessDeniedException;
 import com.team.task_manager.controller.error.exception.task.TaskDependencyAlreadyExistsException;
 import com.team.task_manager.controller.error.exception.task.TaskDependencyCycleException;
 import com.team.task_manager.controller.error.exception.task.TaskDependencyNotFoundException;
 import com.team.task_manager.controller.error.exception.task.TaskNotFoundException;
 import com.team.task_manager.controller.error.exception.task.TaskSelfDependencyException;
-import com.team.task_manager.controller.error.exception.tag.TaskTagAlreadyExistsException;
-import com.team.task_manager.controller.error.exception.sort.UnsupportedSortAlgorithmException;
-import com.team.task_manager.jooq.generated.enums.TaskMemberRole;
-import com.team.task_manager.repository.task.TaskRepository;
 import com.team.task_manager.jooq.generated.enums.TaskStatus;
+import com.team.task_manager.repository.task.TaskRepository;
+import com.team.task_manager.repository.task.entity.TaskDependencyDto;
 import com.team.task_manager.repository.task.entity.TaskDto;
 import com.team.task_manager.repository.task.entity.TaskUpdateDto;
-import com.team.task_manager.repository.task.entity.TaskDependencyDto;
+import com.team.task_manager.service.algorithm.AlgorithmResult;
+import com.team.task_manager.service.algorithm.AlgorithmTimer;
 import com.team.task_manager.service.algorithm.graph.AdjacencyMatrixGraph;
 import com.team.task_manager.service.algorithm.tree.BinarySearchTree;
 import com.team.task_manager.service.algorithm.tree.TaskPrefixTree;
+import com.team.task_manager.service.tag.TagService;
 import com.team.task_manager.service.task.entity.filter.TaskFilterCriteria;
 import com.team.task_manager.service.task.entity.sort.SortAlgorithm;
 import com.team.task_manager.service.task.entity.sort.SortDirection;
 import com.team.task_manager.service.task.entity.sort.TaskSortField;
 import com.team.task_manager.service.task.entity.sort.TopNAlgorithm;
-import com.team.task_manager.service.tag.TagService;
-
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedList;
+import java.util.List;
+import java.util.Map;
+import java.util.Queue;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,32 +47,35 @@ public class TaskService {
     private final TaskSorter taskSorter;
 
     @Transactional(readOnly = true)
-    public List<TaskDto> findAll(Long userId) {
+    public List<TaskDto> findAll(
+            Long userId
+    ) {
         return taskRepository.findAllByUserId(userId);
     }
 
     @Transactional(readOnly = true)
-    public List<TaskDto> findAll(
+    public AlgorithmResult<List<TaskDto>> findAll(
             Long userId,
             TaskFilterCriteria filterCriteria,
             TaskSortField sortField,
             SortDirection sortDirection,
             SortAlgorithm sortAlgorithm
     ) {
-        List<TaskDto> filteredTasks = taskFilter.filter(
-                taskRepository.findAllByUserId(userId),
-                filterCriteria
-        );
-
-        if (sortField == null) {
-            return filteredTasks;
-        }
-
-        return taskSorter.sort(filteredTasks, sortAlgorithm, sortField, sortDirection);
+        List<TaskDto> tasks = taskRepository.findAllByUserId(userId);
+        return AlgorithmTimer.measure(() -> {
+            List<TaskDto> filteredTasks = taskFilter.filter(tasks, filterCriteria);
+            if (sortField == null) {
+                return filteredTasks;
+            }
+            return taskSorter.sort(filteredTasks, sortAlgorithm, sortField, sortDirection);
+        });
     }
 
     @Transactional(readOnly = true)
-    public TaskDto findById(Long taskId, Long userId) {
+    public TaskDto findById(
+            Long taskId,
+            Long userId
+    ) {
         TaskDto task = taskRepository.findById(taskId)
                 .orElseThrow(() -> new TaskNotFoundException(taskId));
 
@@ -86,7 +85,10 @@ public class TaskService {
     }
 
     @Transactional
-    public void createAll(List<TaskDto> tasks, Long userId) {
+    public void createAll(
+            List<TaskDto> tasks,
+            Long userId
+    ) {
         if (tasks.isEmpty()) {
             return;
         }
@@ -95,18 +97,21 @@ public class TaskService {
     }
 
     @Transactional
-    public TaskDto create(TaskDto task, Long userId) {
+    public TaskDto create(
+            TaskDto task,
+            Long userId
+    ) {
         TaskDto createdTask = taskRepository.create(
                 new TaskDto(
-                    null,
-                    userId,
-                    task.name(),
-                    task.description(),
-                    task.priority(),
-                    task.status(),
-                    task.deadline(),
-                    null,
-                    null
+                        null,
+                        userId,
+                        task.name(),
+                        task.description(),
+                        task.priority(),
+                        task.status(),
+                        task.deadline(),
+                        null,
+                        null
                 )
         );
         taskMemberService.addOwner(createdTask.id(), userId);
@@ -115,24 +120,34 @@ public class TaskService {
     }
 
     @Transactional
-    public TaskDto update(Long taskId, TaskUpdateDto update, Long userId) {
+    public TaskDto update(
+            Long taskId,
+            TaskUpdateDto update,
+            Long userId
+    ) {
         TaskDto task = requireTaskEditor(taskId, userId);
 
-        if (update.status() == TaskStatus.completed
-                && task.dependencies().stream().anyMatch(dependency -> dependency.status() != TaskStatus.completed)) {
+        if (update.status() == TaskStatus.completed && task.dependencies()
+                .stream()
+                .anyMatch(dependency -> dependency.status() != TaskStatus.completed)) {
             throw new TaskCompletionBlockedException(taskId);
         }
 
         return taskRepository.update(taskId, update)
-                .map(updatedTask -> updatedTask
-                        .withDependencies(task.dependencies())
-                        .withTags(task.tags()))
+                .map(
+                        updatedTask -> updatedTask.withDependencies(task.dependencies())
+                                .withTags(task.tags())
+                )
                 .orElseThrow(() -> new TaskNotFoundException(taskId));
     }
 
     @Transactional
-    public void delete(Long taskId, Long userId) {
-        if (taskRepository.findById(taskId).isEmpty()) {
+    public void delete(
+            Long taskId,
+            Long userId
+    ) {
+        if (taskRepository.findById(taskId)
+                .isEmpty()) {
             return;
         }
 
@@ -152,7 +167,11 @@ public class TaskService {
     }
 
     @Transactional
-    public void addDependency(Long taskId, Long dependencyTaskId, Long userId) {
+    public void addDependency(
+            Long taskId,
+            Long dependencyTaskId,
+            Long userId
+    ) {
         if (taskId.equals(dependencyTaskId)) {
             throw new TaskSelfDependencyException();
         }
@@ -163,49 +182,76 @@ public class TaskService {
         taskMemberService.requireAccess(dependencyTaskId, userId);
 
         if (taskRepository.dependencyExists(taskId, dependencyTaskId)) {
-            throw new TaskDependencyAlreadyExistsException(taskId, dependencyTaskId);
+            throw new TaskDependencyAlreadyExistsException(
+                    taskId,
+                    dependencyTaskId
+            );
         }
 
         AdjacencyMatrixGraph dependencyGraph = new AdjacencyMatrixGraph(
                 taskRepository.findAllDependencyEdges()
         );
         if (dependencyGraph.hasPath(dependencyTaskId, taskId)) {
-            throw new TaskDependencyCycleException(taskId, dependencyTaskId);
+            throw new TaskDependencyCycleException(
+                    taskId,
+                    dependencyTaskId
+            );
         }
 
         taskRepository.addDependency(taskId, dependencyTaskId);
     }
 
     @Transactional
-    public void deleteDependency(Long taskId, Long dependencyTaskId, Long userId) {
+    public void deleteDependency(
+            Long taskId,
+            Long dependencyTaskId,
+            Long userId
+    ) {
         requireTaskEditor(taskId, userId);
 
         if (!taskRepository.deleteDependency(taskId, dependencyTaskId)) {
-            throw new TaskDependencyNotFoundException(taskId, dependencyTaskId);
+            throw new TaskDependencyNotFoundException(
+                    taskId,
+                    dependencyTaskId
+            );
         }
     }
 
     @Transactional
-    public void addTag(Long taskId, Long tagId, Long userId) {
+    public void addTag(
+            Long taskId,
+            Long tagId,
+            Long userId
+    ) {
         requireTaskEditor(taskId, userId);
         tagService.findById(tagId);
 
         if (taskRepository.taskTagExists(taskId, tagId)) {
-            throw new TaskTagAlreadyExistsException(taskId, tagId);
+            throw new TaskTagAlreadyExistsException(
+                    taskId,
+                    tagId
+            );
         }
 
         taskRepository.addTag(taskId, tagId);
     }
 
     @Transactional
-    public void deleteTag(Long taskId, Long tagId, Long userId) {
+    public void deleteTag(
+            Long taskId,
+            Long tagId,
+            Long userId
+    ) {
         requireTaskEditor(taskId, userId);
         tagService.findById(tagId);
 
         taskRepository.deleteTag(taskId, tagId);
     }
 
-    private TaskDto requireTaskEditor(Long taskId, Long userId) {
+    private TaskDto requireTaskEditor(
+            Long taskId,
+            Long userId
+    ) {
         TaskDto task = taskRepository.findById(taskId)
                 .orElseThrow(() -> new TaskNotFoundException(taskId));
 
@@ -215,20 +261,31 @@ public class TaskService {
     }
 
     @Transactional(readOnly = true)
-    public List<TaskDto> getTopNPriorityTasks(Long userId, int n, TopNAlgorithm algorithmType) {
+    public AlgorithmResult<List<TaskDto>> getTopNPriorityTasks(
+            Long userId,
+            int n,
+            TopNAlgorithm algorithmType
+    ) {
         List<TaskDto> tasks = taskRepository.findAllByUserId(userId);
+        return AlgorithmTimer.measure(() -> selectTopNPriorityTasks(tasks, n, algorithmType));
+    }
 
+    private List<TaskDto> selectTopNPriorityTasks(
+            List<TaskDto> tasks,
+            int n,
+            TopNAlgorithm algorithmType
+    ) {
         int limit = Math.min(n, tasks.size());
 
         Comparator<TaskDto> sortComparator = Comparator
-            .comparing(TaskDto::priority, Comparator.nullsLast(Comparator.reverseOrder()))
-            .thenComparing(TaskDto::deadline, Comparator.nullsLast(Comparator.naturalOrder()))
-            .thenComparing(TaskDto::id, Comparator.nullsLast(Comparator.naturalOrder()));
+                .comparing(TaskDto::priority, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(TaskDto::deadline, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(TaskDto::id, Comparator.nullsLast(Comparator.naturalOrder()));
 
         Comparator<TaskDto> bstComparator = Comparator
-            .comparing(TaskDto::priority, Comparator.nullsFirst(Comparator.naturalOrder()))
-            .thenComparing(TaskDto::deadline, Comparator.nullsFirst(Comparator.reverseOrder()))
-            .thenComparing(TaskDto::id, Comparator.nullsFirst(Comparator.reverseOrder()));
+                .comparing(TaskDto::priority, Comparator.nullsFirst(Comparator.naturalOrder()))
+                .thenComparing(TaskDto::deadline, Comparator.nullsFirst(Comparator.reverseOrder()))
+                .thenComparing(TaskDto::id, Comparator.nullsFirst(Comparator.reverseOrder()));
 
         if (algorithmType == TopNAlgorithm.BST) {
             BinarySearchTree<TaskDto> bst = new BinarySearchTree<>(bstComparator);
@@ -244,36 +301,42 @@ public class TaskService {
                 default -> throw new UnsupportedSortAlgorithmException(algorithmType.name());
             };
 
-            List<TaskDto> sortedTasks = taskSorter.sort(
-                    tasks, 
-                    sortAlgorithm, 
-                    sortComparator
-            );
+            List<TaskDto> sortedTasks = taskSorter.sort(tasks, sortAlgorithm, sortComparator);
             return sortedTasks.subList(0, limit);
         }
     }
 
     @Transactional(readOnly = true)
-    public List<TaskDto> getRecommendedOrder(Long userId) {
+    public AlgorithmResult<List<TaskDto>> getRecommendedOrder(
+            Long userId
+    ) {
         List<TaskDto> allTasks = taskRepository.findAllByUserId(userId);
+        return AlgorithmTimer.measure(() -> buildRecommendedOrder(allTasks));
+    }
+
+    private List<TaskDto> buildRecommendedOrder(
+            List<TaskDto> allTasks
+    ) {
         List<TaskDto> activeTasks = allTasks.stream()
-            .filter(task -> task.status() != com.team.task_manager.jooq.generated.enums.TaskStatus.completed)
-            .toList();
-            
+                .filter(
+                        task -> task
+                                .status() != com.team.task_manager.jooq.generated.enums.TaskStatus.completed
+                )
+                .toList();
+
         Map<Long, TaskDto> taskById = new HashMap<>();
         for (TaskDto task : activeTasks) {
             taskById.put(task.id(), task);
         }
-        
-        
-        
+
         Map<Long, List<TaskDto>> adjList = new HashMap<>();
         Set<Long> blockedTasks = new HashSet<>();
-        
+
         for (TaskDto task : activeTasks) {
             if (task.dependencies() != null) {
                 for (TaskDependencyDto dep : task.dependencies()) {
-                    adjList.computeIfAbsent(dep.id(), k -> new ArrayList<>()).add(task);
+                    adjList.computeIfAbsent(dep.id(), k -> new ArrayList<>())
+                            .add(task);
                     if (!taskById.containsKey(dep.id()) && dep.status() != TaskStatus.completed) {
                         blockedTasks.add(task.id());
                     }
@@ -300,9 +363,10 @@ public class TaskService {
             }
         }
 
-
         for (TaskDto task : activeTasks) {
-            if (blockedTasks.contains(task.id())) continue;
+            if (blockedTasks.contains(task.id())) {
+                continue;
+            }
             if (task.dependencies() != null) {
                 for (TaskDependencyDto dep : task.dependencies()) {
                     if (!blockedTasks.contains(dep.id()) && taskById.containsKey(dep.id())) {
@@ -312,62 +376,68 @@ public class TaskService {
             }
         }
 
-        List<TaskDto> availableTasks = new ArrayList<>();
+        Comparator<TaskDto> bstComparator = Comparator
+                .comparing(TaskDto::priority, Comparator.nullsFirst(Comparator.naturalOrder()))
+                .thenComparing(TaskDto::deadline, Comparator.nullsFirst(Comparator.reverseOrder()))
+                .thenComparing(TaskDto::id, Comparator.nullsFirst(Comparator.reverseOrder()));
+
+        BinarySearchTree<TaskDto> availableTasks = new BinarySearchTree<>(bstComparator);
         List<TaskDto> recommendedOrder = new ArrayList<>();
 
         for (TaskDto task : activeTasks) {
-            if (blockedTasks.contains(task.id())) continue;
+            if (blockedTasks.contains(task.id())) {
+                continue;
+            }
             if (inDegree.get(task.id()) == 0) {
-                availableTasks.add(task);
+                availableTasks.insert(task);
             }
         }
 
         while (!availableTasks.isEmpty()) {
-            List<TaskDto> sortedAvailable = taskSorter.sort(
-                    availableTasks, 
-                    SortAlgorithm.QUICK, 
-                    TaskSortField.PRIORITY, 
-                    SortDirection.DESC
-            );
-            
-            TaskDto current = sortedAvailable.get(0);
-
-            availableTasks.remove(current);
+            TaskDto current = availableTasks.removeMax();
             recommendedOrder.add(current);
 
             if (adjList.containsKey(current.id())) {
                 for (TaskDto dependentTask : adjList.get(current.id())) {
-                    if (blockedTasks.contains(dependentTask.id())) continue;
+                    if (blockedTasks.contains(dependentTask.id())) {
+                        continue;
+                    }
 
                     int newDegree = inDegree.get(dependentTask.id()) - 1;
                     inDegree.put(dependentTask.id(), newDegree);
 
                     if (newDegree == 0) {
-                        availableTasks.add(dependentTask);
+                        availableTasks.insert(dependentTask);
                     }
                 }
             }
         }
 
         if (recommendedOrder.size() + blockedTasks.size() < activeTasks.size()) {
-            throw new TaskDependencyCycleException(null, null);
+            throw new TaskDependencyCycleException(
+                    null,
+                    null
+            );
         }
         return recommendedOrder;
     }
 
     @Transactional(readOnly = true)
-    public List<TaskDto> searchTasksByName(Long userId, String name) {
+    public AlgorithmResult<List<TaskDto>> searchTasksByName(
+            Long userId,
+            String name
+    ) {
         if (name == null || name.isBlank()) {
-            return List.of();
+            return AlgorithmTimer.measure(List::of);
         }
-
-        TaskPrefixTree prefixTree = new TaskPrefixTree();
 
         List<TaskDto> tasks = taskRepository.findAllByUserId(userId);
-        for (TaskDto task : tasks) {
-            prefixTree.insert(task);
-        }
-
-        return prefixTree.search(name);
+        return AlgorithmTimer.measure(() -> {
+            TaskPrefixTree prefixTree = new TaskPrefixTree();
+            for (TaskDto task : tasks) {
+                prefixTree.insert(task);
+            }
+            return prefixTree.search(name);
+        });
     }
 }

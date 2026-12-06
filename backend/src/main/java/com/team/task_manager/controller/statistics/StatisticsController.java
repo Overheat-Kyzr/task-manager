@@ -18,7 +18,8 @@ public class StatisticsController {
 
     @GetMapping("/task")
     public TaskStatisticsResponse getStatistics(
-            @AuthenticationPrincipal AuthenticatedUser user
+            @AuthenticationPrincipal
+            AuthenticatedUser user
     ) {
         TaskStatisticsDto statistics = statisticsService.getStatistics(user.id());
         return new TaskStatisticsResponse(

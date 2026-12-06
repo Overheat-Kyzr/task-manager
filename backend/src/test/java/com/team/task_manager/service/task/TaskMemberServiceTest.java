@@ -1,7 +1,12 @@
 package com.team.task_manager.service.task;
 
-import java.util.List;
-import java.util.Optional;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.team.task_manager.controller.error.exception.task.InvalidTaskMemberRoleException;
 import com.team.task_manager.controller.error.exception.task.TaskAccessDeniedException;
@@ -15,15 +20,10 @@ import com.team.task_manager.repository.task.entity.TaskMemberDto;
 import com.team.task_manager.repository.task.member.TaskMemberRepository;
 import com.team.task_manager.repository.user.UserRepository;
 import com.team.task_manager.repository.user.entity.UserDto;
+import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 class TaskMemberServiceTest {
     private static final Long TASK_ID = 20L;
@@ -40,14 +40,24 @@ class TaskMemberServiceTest {
         taskRepository = mock(TaskRepository.class);
         taskMemberRepository = mock(TaskMemberRepository.class);
         userRepository = mock(UserRepository.class);
-        service = new TaskMemberService(taskRepository, taskMemberRepository, userRepository);
+        service = new TaskMemberService(
+                taskRepository,
+                taskMemberRepository,
+                userRepository
+        );
         when(taskRepository.findById(TASK_ID)).thenReturn(Optional.of(task()));
     }
 
+    // Проверяет выдачу участников пользователю с доступом к задаче
     @Test
     void returnsMembersToTaskParticipant() {
         List<TaskMemberDto> members = List.of(
-                new TaskMemberDto(TASK_ID, OWNER_ID, "egor", TaskMemberRole.owner)
+                new TaskMemberDto(
+                        TASK_ID,
+                        OWNER_ID,
+                        "egor",
+                        TaskMemberRole.owner
+                )
         );
         when(taskMemberRepository.findRole(TASK_ID, MEMBER_ID))
                 .thenReturn(Optional.of(TaskMemberRole.viewer));
@@ -56,15 +66,22 @@ class TaskMemberServiceTest {
         assertEquals(members, service.findAll(TASK_ID, MEMBER_ID));
     }
 
+    // Проверяет запрет просмотра участников без доступа к задаче
     @Test
     void deniesMembersToUserWithoutAccess() {
         assertThrows(TaskAccessDeniedException.class, () -> service.findAll(TASK_ID, MEMBER_ID));
     }
 
+    // Проверяет добавление редактора владельцем по ID пользователя
     @Test
     void ownerAddsEditorByUserId() {
         allowOwner();
-        UserDto member = new UserDto(MEMBER_ID, "stepa", "hash", null);
+        UserDto member = new UserDto(
+                MEMBER_ID,
+                "stepa",
+                "hash",
+                null
+        );
         when(userRepository.findById(MEMBER_ID)).thenReturn(Optional.of(member));
 
         service.add(TASK_ID, MEMBER_ID, TaskMemberRole.editor, OWNER_ID);
@@ -72,6 +89,7 @@ class TaskMemberServiceTest {
         verify(taskMemberRepository).add(TASK_ID, MEMBER_ID, TaskMemberRole.editor);
     }
 
+    // Проверяет запрет добавления несуществующего пользователя
     @Test
     void rejectsMissingUser() {
         allowOwner();
@@ -82,10 +100,16 @@ class TaskMemberServiceTest {
         );
     }
 
+    // Проверяет запрет повторного добавления участника
     @Test
     void rejectsDuplicateMember() {
         allowOwner();
-        UserDto member = new UserDto(MEMBER_ID, "stepa", "hash", null);
+        UserDto member = new UserDto(
+                MEMBER_ID,
+                "stepa",
+                "hash",
+                null
+        );
         when(userRepository.findById(MEMBER_ID)).thenReturn(Optional.of(member));
         when(taskMemberRepository.findRole(TASK_ID, MEMBER_ID))
                 .thenReturn(Optional.of(TaskMemberRole.viewer));
@@ -96,6 +120,7 @@ class TaskMemberServiceTest {
         );
     }
 
+    // Проверяет запрет назначения роли владельца новому участнику
     @Test
     void rejectsAssigningOwnerRole() {
         allowOwner();
@@ -107,17 +132,18 @@ class TaskMemberServiceTest {
         verify(userRepository, never()).findById(MEMBER_ID);
     }
 
+    // Проверяет запрет удаления участников редактором
     @Test
     void editorCannotManageMembers() {
         when(taskMemberRepository.findRole(TASK_ID, OWNER_ID))
                 .thenReturn(Optional.of(TaskMemberRole.editor));
 
         assertThrows(
-                TaskAccessDeniedException.class,
-                () -> service.delete(TASK_ID, MEMBER_ID, OWNER_ID)
+                TaskAccessDeniedException.class, () -> service.delete(TASK_ID, MEMBER_ID, OWNER_ID)
         );
     }
 
+    // Проверяет смену роли редактора на наблюдателя владельцем
     @Test
     void ownerChangesEditorToViewer() {
         allowOwner();
@@ -131,6 +157,7 @@ class TaskMemberServiceTest {
         verify(taskMemberRepository).updateRole(TASK_ID, MEMBER_ID, TaskMemberRole.viewer);
     }
 
+    // Проверяет запрет изменения собственной роли владельцем
     @Test
     void ownerCannotChangeOwnRole() {
         allowOwner();
@@ -141,6 +168,7 @@ class TaskMemberServiceTest {
         );
     }
 
+    // Проверяет запрет удаления владельцем самого себя
     @Test
     void ownerCannotRemoveSelf() {
         allowOwner();
@@ -152,6 +180,7 @@ class TaskMemberServiceTest {
         verify(taskMemberRepository, never()).delete(TASK_ID, OWNER_ID);
     }
 
+    // Проверяет удаление участника владельцем
     @Test
     void ownerRemovesMember() {
         allowOwner();
@@ -164,6 +193,7 @@ class TaskMemberServiceTest {
         verify(taskMemberRepository).delete(TASK_ID, MEMBER_ID);
     }
 
+    // Проверяет ошибку при удалении отсутствующего участника
     @Test
     void rejectsRemovingMissingMember() {
         allowOwner();
@@ -174,12 +204,59 @@ class TaskMemberServiceTest {
         );
     }
 
+    // Проверяет право наблюдателя читать задачу
+    @Test
+    void viewerCanReadTask() {
+        when(taskMemberRepository.findRole(TASK_ID, MEMBER_ID))
+                .thenReturn(Optional.of(TaskMemberRole.viewer));
+
+        assertDoesNotThrow(() -> service.requireAccess(TASK_ID, MEMBER_ID));
+    }
+
+    // Проверяет запрет редактирования для наблюдателя
+    @Test
+    void viewerCannotEditTask() {
+        when(taskMemberRepository.findRole(TASK_ID, MEMBER_ID))
+                .thenReturn(Optional.of(TaskMemberRole.viewer));
+
+        assertThrows(
+                TaskAccessDeniedException.class, () -> service.requireEditor(TASK_ID, MEMBER_ID)
+        );
+    }
+
+    // Проверяет право редактора изменять задачу
+    @Test
+    void editorCanEditTask() {
+        when(taskMemberRepository.findRole(TASK_ID, MEMBER_ID))
+                .thenReturn(Optional.of(TaskMemberRole.editor));
+
+        assertDoesNotThrow(() -> service.requireEditor(TASK_ID, MEMBER_ID));
+    }
+
+    // Проверяет право владельца изменять задачу
+    @Test
+    void ownerCanEditTask() {
+        allowOwner();
+
+        assertDoesNotThrow(() -> service.requireEditor(TASK_ID, OWNER_ID));
+    }
+
     private void allowOwner() {
         when(taskMemberRepository.findRole(TASK_ID, OWNER_ID))
                 .thenReturn(Optional.of(TaskMemberRole.owner));
     }
 
     private static TaskDto task() {
-        return new TaskDto(TASK_ID, OWNER_ID, "Task", "Description", 1, null, null, null, null);
+        return new TaskDto(
+                TASK_ID,
+                OWNER_ID,
+                "Task",
+                "Description",
+                1,
+                null,
+                null,
+                null,
+                null
+        );
     }
 }

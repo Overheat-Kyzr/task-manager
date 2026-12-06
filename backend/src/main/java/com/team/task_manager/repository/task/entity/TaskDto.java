@@ -1,12 +1,11 @@
 package com.team.task_manager.repository.task.entity;
 
+import com.team.task_manager.jooq.generated.enums.TaskStatus;
+import com.team.task_manager.repository.tag.entity.TagDto;
 import java.time.OffsetDateTime;
 import java.util.List;
 
-import com.team.task_manager.jooq.generated.enums.TaskStatus;
-import com.team.task_manager.repository.tag.entity.TagDto;
-
-public record TaskDto (
+public record TaskDto(
         Long id,
         Long createdByUserId,
         String name,
@@ -20,55 +19,24 @@ public record TaskDto (
         List<TagDto> tags
 ) {
     public TaskDto(
-            Long id,
-            Long createdByUserId,
-            String name,
-            String description,
-            Integer priority,
-            TaskStatus status,
-            OffsetDateTime deadline,
-            OffsetDateTime createdAt,
+            Long id, Long createdByUserId, String name, String description, Integer priority,
+            TaskStatus status, OffsetDateTime deadline, OffsetDateTime createdAt,
             OffsetDateTime updatedAt
     ) {
         this(
-                id,
-                createdByUserId,
-                name,
-                description,
-                priority,
-                status,
-                deadline,
-                createdAt,
-                updatedAt,
-                List.of(),
-                List.of()
+                id, createdByUserId, name, description, priority, status, deadline, createdAt,
+                updatedAt, List.of(), List.of()
         );
     }
 
     public TaskDto(
-            Long id,
-            Long createdByUserId,
-            String name,
-            String description,
-            Integer priority,
-            TaskStatus status,
-            OffsetDateTime deadline,
-            OffsetDateTime createdAt,
-            OffsetDateTime updatedAt,
-            List<TaskDependencyDto> dependencies
+            Long id, Long createdByUserId, String name, String description, Integer priority,
+            TaskStatus status, OffsetDateTime deadline, OffsetDateTime createdAt,
+            OffsetDateTime updatedAt, List<TaskDependencyDto> dependencies
     ) {
         this(
-                id,
-                createdByUserId,
-                name,
-                description,
-                priority,
-                status,
-                deadline,
-                createdAt,
-                updatedAt,
-                dependencies,
-                List.of()
+                id, createdByUserId, name, description, priority, status, deadline, createdAt,
+                updatedAt, dependencies, List.of()
         );
     }
 
@@ -77,7 +45,9 @@ public record TaskDto (
         tags = tags == null ? List.of() : List.copyOf(tags);
     }
 
-    public TaskDto withDependencies(List<TaskDependencyDto> dependencies) {
+    public TaskDto withDependencies(
+            List<TaskDependencyDto> dependencies
+    ) {
         return new TaskDto(
                 id,
                 createdByUserId,
@@ -93,7 +63,9 @@ public record TaskDto (
         );
     }
 
-    public TaskDto withTags(List<TagDto> tags) {
+    public TaskDto withTags(
+            List<TagDto> tags
+    ) {
         return new TaskDto(
                 id,
                 createdByUserId,

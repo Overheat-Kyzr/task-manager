@@ -1,17 +1,16 @@
 package com.team.task_manager.service.algorithm.tree;
 
 import com.team.task_manager.repository.task.entity.TaskDto;
-
-import java.util.Map;
-import java.util.List;
-import java.util.HashMap;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 public class TaskPrefixTree {
     private static class Node {
         boolean isEndOfWord = false;
-        List<TaskDto> tasks = new ArrayList<>();
+        Map<Long, TaskDto> tasks = new LinkedHashMap<>();
 
         Map<Character, Node> children = new HashMap<>();
     }
@@ -22,61 +21,84 @@ public class TaskPrefixTree {
         this.root = new Node();
     }
 
-    public void insert(TaskDto task) {
-        if (task == null || task.name() == null) return;
+    public void insert(
+            TaskDto task
+    ) {
+        if (task == null || task.name() == null) {
+            return;
+        }
 
-        String[] words = task.name().toLowerCase().split("\\s+");
+        String[] words = task.name()
+                .toLowerCase()
+                .split("\\s+");
 
         for (String word : words) {
-            if (word.isBlank()) continue;
+            if (word.isBlank()) {
+                continue;
+            }
 
             Node current = root;
-            
+
             for (char ch : word.toCharArray()) {
                 current.children.putIfAbsent(ch, new Node());
                 current = current.children.get(ch);
             }
-    
+
             current.isEndOfWord = true;
-            if (!current.tasks.contains(task)) {
-                current.tasks.add(task);
-            }
+            current.tasks.putIfAbsent(task.id(), task);
         }
     }
 
-    public List<TaskDto> search(String query) {
-        if (query == null || query.isBlank()) return List.of();
+    public List<TaskDto> search(
+            String query
+    ) {
+        if (query == null || query.isBlank()) {
+            return List.of();
+        }
 
-        String[] words = query.trim().toLowerCase().split("\\s+");
+        String[] words = query.trim()
+                .toLowerCase()
+                .split("\\s+");
 
         Map<Long, TaskDto> intersection = null;
 
         for (String word : words) {
-            if (word.isBlank()) continue;
+            if (word.isBlank()) {
+                continue;
+            }
 
             Node node = findNode(word);
-            if (node == null) return List.of();
-            
+            if (node == null) {
+                return List.of();
+            }
+
             Map<Long, TaskDto> wordTasks = new LinkedHashMap<>();
             collectAllTasks(node, wordTasks);
-    
+
             if (intersection == null) {
                 intersection = wordTasks;
             } else {
-                intersection.keySet().retainAll(wordTasks.keySet());
+                intersection.keySet()
+                        .retainAll(wordTasks.keySet());
             }
-    
-            if (intersection.isEmpty()) return List.of();
+
+            if (intersection.isEmpty()) {
+                return List.of();
+            }
         }
 
-        if (intersection == null) return List.of();
+        if (intersection == null) {
+            return List.of();
+        }
 
         return new ArrayList<>(intersection.values());
     }
 
-    private Node findNode(String name) {
+    private Node findNode(
+            String name
+    ) {
         Node current = root;
-        
+
         for (char ch : name.toCharArray()) {
             current = current.children.get(ch);
             if (current == null) {
@@ -87,11 +109,16 @@ public class TaskPrefixTree {
         return current;
     }
 
-    private void collectAllTasks(Node node, Map<Long, TaskDto> result) {
-        if (node == null) return;
+    private void collectAllTasks(
+            Node node,
+            Map<Long, TaskDto> result
+    ) {
+        if (node == null) {
+            return;
+        }
 
         if (node.isEndOfWord) {
-            for (TaskDto task : node.tasks) {
+            for (TaskDto task : node.tasks.values()) {
                 result.putIfAbsent(task.id(), task);
             }
         }

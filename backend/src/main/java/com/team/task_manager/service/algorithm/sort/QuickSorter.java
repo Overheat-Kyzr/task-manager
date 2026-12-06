@@ -2,7 +2,6 @@ package com.team.task_manager.service.algorithm.sort;
 
 import com.team.task_manager.controller.error.exception.sort.EmptyTaskListException;
 import com.team.task_manager.controller.error.exception.sort.NullComparatorException;
-
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -11,14 +10,17 @@ import java.util.concurrent.ThreadLocalRandom;
 public class QuickSorter<T> implements Sorter<T> {
 
     @Override
-    public List<T> sort(List<T> items, Comparator<T> comparator) {
+    public List<T> sort(
+            List<T> items,
+            Comparator<T> comparator
+    ) {
         if (items == null) {
             throw new EmptyTaskListException();
         }
         if (comparator == null) {
             throw new NullComparatorException();
         }
-        
+
         // Результат сортировки
         List<T> result = new ArrayList<>(items);
 
@@ -27,9 +29,17 @@ public class QuickSorter<T> implements Sorter<T> {
         return result;
     }
 
-    private void quickSort(List<T> list, int left, int right, Comparator<T> comparator) {
+    private void quickSort(
+            List<T> list,
+            int left,
+            int right,
+            Comparator<T> comparator
+    ) {
         while (left < right) {
-            T pivot = list.get(ThreadLocalRandom.current().nextInt(left, right + 1));
+            T pivot = list.get(
+                    ThreadLocalRandom.current()
+                            .nextInt(left, right + 1)
+            );
             int less = left;
             int current = left;
             int greater = right;
@@ -60,7 +70,11 @@ public class QuickSorter<T> implements Sorter<T> {
     }
 
     // Смена значений переменных
-    private void swap(List<T> list, int i, int j) {
+    private void swap(
+            List<T> list,
+            int i,
+            int j
+    ) {
         if (i == j) {
             return;
         }

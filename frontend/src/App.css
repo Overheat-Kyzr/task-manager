@@ -181,6 +181,18 @@ button.quick-field {
   cursor: pointer;
 }
 
+.execution-time {
+  justify-self: start;
+  padding: 5px 10px;
+  border: 1px solid #e4cada;
+  border-radius: 8px;
+  background: #fff8fc;
+  color: #5d2848;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+}
+.execution-time strong { white-space: nowrap; }
+
 @media (max-width: 850px) {
   .task-tools-grid { grid-template-columns: 1fr; }
 }

@@ -148,7 +148,14 @@ function TaskForm({ task, onSave, onCancel }) {
   </dialog>;
 }
 
-function TaskDetails({ task, tags, user, mutate, busy }) {
+function TaskDetails({ task, tags, user, mutate, busy, error, onClose, initialSection }) {
+  const dialog = useRef(null);
+  const [section, setSection] = useState(initialSection);
+  useEffect(() => {
+    const element = dialog.current;
+    element.showModal();
+    return () => element.close();
+  }, []);
   const role = task.members.find(member => member.userId === user.id)?.role;
   const canEdit = role === 'owner' || role === 'editor';
   const availableTags = tags.filter(tag => !task.tags.some(current => current.id === tag.id));
@@ -159,47 +166,65 @@ function TaskDetails({ task, tags, user, mutate, busy }) {
     const id = new FormData(event.currentTarget).get('id');
     if (id) mutate(path + '/' + id, 'POST');
   }
-  return <div className="details stack">
-    {task.description && <p className="note">{task.description}</p>}
-    <section className="box stack">
-      <h3>Зависимости</h3>
-      <p>Эти задачи нужно выполнить раньше текущей.</p>
-      {task.dependencies.length ? <ul className="record-list" role="list">{task.dependencies.map(dep => <li className="row" key={dep.id}>
-        <strong className="record-name">{dep.name}</strong>
-        <TaskStatus status={dep.status} />
-        {canEdit && <button disabled={busy} className="secondary" onClick={() => mutate(base + '/dependencies/' + dep.id, 'DELETE')}>Убрать связь</button>}
-      </li>)}</ul> : <p>Зависимостей пока нет.</p>}
-    </section>
-    <section className="box stack">
-      <h3>Теги</h3>
-      <div className="row">{task.tags.map(tag => <span className="tag" key={tag.id}>{tag.name}{canEdit && <button disabled={busy} className="secondary" aria-label={'Убрать тег ' + tag.name} onClick={() => mutate(base + '/tags/' + tag.id, 'DELETE')}>×</button>}</span>)}</div>
-      {canEdit && availableTags.length > 0 && <form className="row" onSubmit={event => add(event, base + '/tags')}>
-        <select aria-label="Доступные теги" name="id" required><option value="">Выбери тег</option>{availableTags.map(tag => <option key={tag.id} value={tag.id}>{tag.name}</option>)}</select>
-        <button disabled={busy}>Добавить тег</button>
-      </form>}
-    </section>
-    <section className="box stack">
-      <h3>Совместная работа</h3>
-      <p>Редактор может менять заметку. Читатель может её просматривать.</p>
-      <ul className="record-list" role="list">{task.members.map(member => <li className="row" key={member.userId}>
-        <strong className="record-name">{member.username}</strong>
-        <span className="task-role">{roleLabels[member.role]}</span>
-        {role === 'owner' && member.role !== 'owner' && <>
-          <button disabled={busy} className="secondary" onClick={() => mutate(base + '/members/' + member.userId, 'PATCH', { role: member.role === 'editor' ? 'viewer' : 'editor' })}>Сделать {member.role === 'editor' ? 'читателем' : 'редактором'}</button>
-          <button disabled={busy} className="secondary" onClick={() => mutate(base + '/members/' + member.userId, 'DELETE')}>Убрать доступ</button>
-        </>}
-      </li>)}</ul>
-      {role === 'owner' && <form className="row" onSubmit={event => {
-        event.preventDefault();
-        const form = new FormData(event.currentTarget);
-        mutate(base + '/members', 'POST', { userId: Number(form.get('userId')), role: form.get('role') });
-      }}>
-        <input aria-label="ID пользователя" name="userId" type="number" min="1" max={Number.MAX_SAFE_INTEGER} placeholder="ID пользователя" required />
-        <select aria-label="Роль нового участника" name="role"><option value="editor">Редактор</option><option value="viewer">Читатель</option></select>
-        <button disabled={busy}>Добавить участника</button>
-      </form>}
-    </section>
-  </div>;
+  return <dialog ref={dialog} className="panel task-details-dialog" aria-labelledby="task-details-title"
+    onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
+    <div className="stack">
+      <header className="row task-details-header">
+        <h2 id="task-details-title">{task.name}</h2>
+        <button type="button" className="secondary" disabled={busy} onClick={onClose}>Закрыть</button>
+      </header>
+      <div className="row">
+        <TaskStatus status={task.status} />
+        <span className="task-role">Приоритет {task.priority}</span>
+      </div>
+      <nav className="row task-details-nav" aria-label="Разделы задачи">
+        {Object.entries({ note: 'Заметка', links: 'Связи', tags: 'Теги', members: 'Участники' }).map(([key, title]) =>
+          <button type="button" key={key} aria-pressed={section === key}
+            className={section === key ? '' : 'secondary'} onClick={() => setSection(key)}>{title}</button>)}
+      </nav>
+      {error && <p role="alert">{error}</p>}
+      {section === 'note' && <p className="note">{task.description || 'У задачи пока нет описания.'}</p>}
+      {section === 'links' && <section className="box stack">
+        <h3>Зависимости</h3>
+        <p>Эти задачи нужно выполнить раньше текущей.</p>
+        {task.dependencies.length ? <ul className="record-list" role="list">{task.dependencies.map(dep => <li className="row" key={dep.id}>
+          <strong className="record-name">{dep.name}</strong>
+          <TaskStatus status={dep.status} />
+          {canEdit && <button disabled={busy} className="secondary" onClick={() => mutate(base + '/dependencies/' + dep.id, 'DELETE')}>Убрать связь</button>}
+        </li>)}</ul> : <p>Зависимостей пока нет.</p>}
+      </section>}
+      {section === 'tags' && <section className="box stack">
+        <h3>Теги</h3>
+        {!task.tags.length && <p>Тегов пока нет.</p>}
+        <div className="row">{task.tags.map(tag => <span className="tag" key={tag.id}>{tag.name}{canEdit && <button disabled={busy} className="secondary" aria-label={'Убрать тег ' + tag.name} onClick={() => mutate(base + '/tags/' + tag.id, 'DELETE')}>×</button>}</span>)}</div>
+        {canEdit && availableTags.length > 0 && <form className="row" onSubmit={event => add(event, base + '/tags')}>
+          <select aria-label="Доступные теги" name="id" required><option value="">Выбери тег</option>{availableTags.map(tag => <option key={tag.id} value={tag.id}>{tag.name}</option>)}</select>
+          <button disabled={busy}>Добавить тег</button>
+        </form>}
+      </section>}
+      {section === 'members' && <section className="box stack">
+        <h3>Совместная работа</h3>
+        <p>Редактор может менять заметку. Читатель может её просматривать.</p>
+        <ul className="record-list" role="list">{task.members.map(member => <li className="row" key={member.userId}>
+          <strong className="record-name">{member.username}</strong>
+          <span className="task-role">{roleLabels[member.role]}</span>
+          {role === 'owner' && member.role !== 'owner' && <>
+            <button disabled={busy} className="secondary" onClick={() => mutate(base + '/members/' + member.userId, 'PATCH', { role: member.role === 'editor' ? 'viewer' : 'editor' })}>Сделать {member.role === 'editor' ? 'читателем' : 'редактором'}</button>
+            <button disabled={busy} className="secondary" onClick={() => mutate(base + '/members/' + member.userId, 'DELETE')}>Убрать доступ</button>
+          </>}
+        </li>)}</ul>
+        {role === 'owner' && <form className="row" onSubmit={event => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          mutate(base + '/members', 'POST', { userId: Number(form.get('userId')), role: form.get('role') });
+        }}>
+          <input aria-label="ID пользователя" name="userId" type="number" min="1" max={Number.MAX_SAFE_INTEGER} placeholder="ID пользователя" required />
+          <select aria-label="Роль нового участника" name="role"><option value="editor">Редактор</option><option value="viewer">Читатель</option></select>
+          <button disabled={busy}>Добавить участника</button>
+        </form>}
+      </section>}
+    </div>
+  </dialog>;
 }
 
 function TaskRanking({ tasks, isPlan }) {
@@ -402,6 +427,8 @@ function Workspace({ user, onLogout }) {
   const [allTasks, setAllTasks] = useState([]);
   const [tags, setTags] = useState([]);
   const [details, setDetails] = useState(null);
+  const [detailSection, setDetailSection] = useState('note');
+  const detailRequest = useRef(0);
   const [linkTask, setLinkTask] = useState(null);
   const [quickEdit, setQuickEdit] = useState(null);
   const [editor, setEditor] = useState(null);
@@ -494,6 +521,7 @@ function Workspace({ user, onLogout }) {
 
   // После изменения заново читаем список и карточку с сервера.
   async function mutate(path, method, data) {
+    detailRequest.current += 1;
     setBusy(true);
     setError('');
     try {
@@ -543,12 +571,23 @@ function Workspace({ user, onLogout }) {
     } finally { setBusy(false); }
   }
 
-  async function open(id) {
+  async function open(id, section = 'note') {
+    const request = ++detailRequest.current;
     setError('');
     try {
       const full = await api('/tasks/' + id);
+      if (request !== detailRequest.current) return;
+      setDetailSection(section);
       setDetails(full);
-    } catch (err) { setError(err.message); }
+    } catch (err) {
+      if (request === detailRequest.current) setError(err.message);
+    }
+  }
+
+  function closeDetails() {
+    detailRequest.current += 1;
+    setDetails(null);
+    setError('');
   }
 
   async function runCardAction(task, action) {
@@ -597,7 +636,7 @@ function Workspace({ user, onLogout }) {
     setLinkTask(null);
     setError('');
     try {
-      setDetails(await api('/tasks/' + id));
+      if (details?.id === id) setDetails(await api('/tasks/' + id));
       await load();
     } catch (err) {
       setError('Связь добавлена. Не удалось обновить список: ' + err.message);
@@ -628,7 +667,7 @@ function Workspace({ user, onLogout }) {
     <header className="row heading"><strong>Taskflow</strong><span>{user.username} · ID {user.id}</span><button className="secondary" onClick={onLogout}>Выйти</button></header>
     <nav aria-label="Разделы" className="row">{Object.entries({ tasks: 'Задачи', plan: 'Рекомендуемый порядок', top: 'Высший приоритет', stats: 'Статистика' }).map(([key, title]) =>
       <button key={key} aria-pressed={tab === key} className={tab === key ? '' : 'secondary'} onClick={() => setTab(key)}>{title}</button>)}</nav>
-    {error && <p role="alert">{error}</p>}
+    {error && !details && <p role="alert">{error}</p>}
     {tab !== 'tasks' ? <Insights key={tab} tab={tab} /> : <>
       <section className="panel task-tools" aria-labelledby="tasks-heading">
         <div className="row heading task-tools-header">
@@ -704,7 +743,8 @@ function Workspace({ user, onLogout }) {
         const role = expanded ? details.members.find(member => member.userId === user.id)?.role : taskRoles[task.id];
         return <article className="panel stack" key={task.id}>
           <div className="row">
-            <h2>{task.name}</h2>
+            <h2><button type="button" className="task-title-link" aria-haspopup="dialog"
+              disabled={busy} onClick={() => open(task.id)}>{task.name}</button></h2>
             {roleLabels[role] && <span className="task-role">Твоя роль: {roleLabels[role]}</span>}
           </div>
           <div className="row">
@@ -738,17 +778,17 @@ function Workspace({ user, onLogout }) {
             <button type="button" className="secondary" disabled={busy || checkingPermission !== null}
               onClick={() => runCardAction(task, 'link')}>Связать</button>
             <button type="button" className="secondary" disabled={busy || checkingPermission !== null}
-              onClick={() => runCardAction(task, 'edit')}>Редактировать заметку</button>
+              onClick={() => runCardAction(task, 'edit')}>Изменить название и текст</button>
             <button type="button" className="secondary" disabled={busy || checkingPermission !== null}
               onClick={() => runCardAction(task, 'delete')}>Удалить</button>
-            <button className="secondary" aria-expanded={expanded} onClick={() => expanded ? setDetails(null) : open(task.id)}>{expanded ? 'Свернуть' : 'Открыть задачу'}</button>
           </div>
           {checkingPermission === task.id && <p role="status">Проверяю права…</p>}
           {permissionFeedback?.id === task.id && <p role="alert">{permissionFeedback.message}</p>}
-          {expanded && <TaskDetails key={task.id} task={details} tags={tags} user={user} mutate={mutate} busy={busy} />}
         </article>;
       })}
     </>}
+    {details && <TaskDetails key={details.id} task={details} tags={tags} user={user}
+      mutate={mutate} busy={busy} error={error} initialSection={detailSection} onClose={closeDetails} />}
     {linkTask && <LinkDialog task={linkTask} allTasks={allTasks}
       onClose={() => setLinkTask(null)} onLinked={refreshAfterLink} />}
     {quickEdit && <QuickFieldDialog task={quickEdit.task} field={quickEdit.field}

@@ -4,8 +4,8 @@ import com.team.task_manager.controller.auth.entity.AuthMapper;
 import com.team.task_manager.controller.auth.entity.request.LoginRequest;
 import com.team.task_manager.controller.auth.entity.request.RegisterRequest;
 import com.team.task_manager.controller.auth.entity.response.UserResponse;
-import com.team.task_manager.service.security.entity.AuthenticatedUser;
 import com.team.task_manager.service.security.auth.AuthService;
+import com.team.task_manager.service.security.entity.AuthenticatedUser;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -37,18 +37,25 @@ public class AuthController {
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
-    public UserResponse register(@Valid @RequestBody RegisterRequest request) {
+    public UserResponse register(
+            @Valid
+            @RequestBody
+            RegisterRequest request
+    ) {
         return authMapper.toResponse(authService.register(authMapper.toDto(request)));
     }
 
     @PostMapping("/login")
     public UserResponse login(
-            @Valid @RequestBody LoginRequest request,
+            @Valid
+            @RequestBody
+            LoginRequest request,
             HttpServletRequest servletRequest,
             HttpServletResponse servletResponse
     ) {
         Authentication authentication = authenticationManager.authenticate(
-                UsernamePasswordAuthenticationToken.unauthenticated(request.username(), request.password())
+                UsernamePasswordAuthenticationToken
+                        .unauthenticated(request.username(), request.password())
         );
         AuthenticatedUser principal = (AuthenticatedUser) authentication.getPrincipal();
         if (servletRequest.getSession(false) != null) {
@@ -59,21 +66,32 @@ public class AuthController {
         SecurityContextHolder.setContext(context);
         securityContextRepository.saveContext(context, servletRequest, servletResponse);
 
-        return new UserResponse(principal.id(), principal.username());
+        return new UserResponse(
+                principal.id(),
+                principal.username()
+        );
     }
 
     @PostMapping("/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void logout(HttpServletRequest request, HttpServletResponse response) {
+    public void logout(
+            HttpServletRequest request,
+            HttpServletResponse response
+    ) {
         new SecurityContextLogoutHandler().logout(
-                request,
-                response,
-                SecurityContextHolder.getContext().getAuthentication()
+                request, response, SecurityContextHolder.getContext()
+                        .getAuthentication()
         );
     }
 
     @GetMapping("/me")
-    public UserResponse me(@AuthenticationPrincipal AuthenticatedUser user) {
-        return new UserResponse(user.id(), user.username());
+    public UserResponse me(
+            @AuthenticationPrincipal
+            AuthenticatedUser user
+    ) {
+        return new UserResponse(
+                user.id(),
+                user.username()
+        );
     }
 }

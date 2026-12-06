@@ -2,7 +2,6 @@ package com.team.task_manager.service.algorithm.sort;
 
 import com.team.task_manager.controller.error.exception.sort.EmptyTaskListException;
 import com.team.task_manager.controller.error.exception.sort.NullComparatorException;
-
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -10,25 +9,34 @@ import java.util.List;
 public class MergeSorter<T> implements Sorter<T> {
 
     @Override
-    public List<T> sort(List<T> items, Comparator<T> comparator) {
+    public List<T> sort(
+            List<T> items,
+            Comparator<T> comparator
+    ) {
         if (items == null) {
             throw new EmptyTaskListException();
         }
         if (comparator == null) {
             throw new NullComparatorException();
         }
-        
+
         // Результат сортировки
         List<T> result = new ArrayList<>(items);
 
         List<T> buffer = new ArrayList<>(items);
         mergeSort(result, 0, result.size() - 1, comparator, buffer);
-        
+
         return result;
     }
 
     // Алгоритм сортировки слиянием
-    private void mergeSort(List<T> list, int left, int right, Comparator<T> comparator, List<T> buffer) {
+    private void mergeSort(
+            List<T> list,
+            int left,
+            int right,
+            Comparator<T> comparator,
+            List<T> buffer
+    ) {
         if (left >= right) {
             return;
         }
@@ -44,9 +52,16 @@ public class MergeSorter<T> implements Sorter<T> {
     }
 
     // Слияние
-    private void merge(List<T> list, int left, int middle, int right, Comparator<T> comparator, List<T> buffer) {
+    private void merge(
+            List<T> list,
+            int left,
+            int middle,
+            int right,
+            Comparator<T> comparator,
+            List<T> buffer
+    ) {
         // Заполнение буфера
-        for (int i = left; i <= right; i ++) {
+        for (int i = left; i <= right; i++) {
             buffer.set(i, list.get(i));
         }
 
@@ -71,6 +86,4 @@ public class MergeSorter<T> implements Sorter<T> {
             list.set(k++, buffer.get(j++));
         }
     }
-
-
 }

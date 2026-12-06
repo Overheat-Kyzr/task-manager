@@ -4,6 +4,7 @@ import './App.css';
 const statuses = { planned: 'Запланирована', started: 'В работе', completed: 'Выполнена' };
 const algorithms = { BST: 'Дерево поиска (BST)', QUICK: 'Быстрая сортировка', MERGE: 'Слиянием', INSERTION: 'Вставками' };
 const roleLabels = { owner: 'Владелец', editor: 'Редактор', viewer: 'Читатель' };
+const milliseconds = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 6 });
 
 function deadlineBoundary(day, endOfDay) {
   return new Date(day + (endOfDay ? 'T23:59:59.999' : 'T00:00:00')).toISOString();
@@ -38,6 +39,24 @@ async function api(path, method = 'GET', data) {
     throw error;
   }
   return result;
+}
+
+async function fetchTaskList(path) {
+  const response = await api(path);
+  if (Array.isArray(response)) return { tasks: response, executionTimeMs: null };
+  if (!Array.isArray(response?.result)) {
+    throw new Error('Сервер вернул список задач в неожиданном формате.');
+  }
+  return { tasks: response.result, executionTimeMs: response.executionTimeMs };
+}
+
+function ExecutionTime({ label, value }) {
+  if (!Number.isFinite(value) || value < 0) return null;
+  return <p className="execution-time">{label} <strong>{milliseconds.format(value)} мс</strong></p>;
+}
+
+function TaskStatus({ status }) {
+  return <span className={`task-status task-status-${status}`}>{statuses[status]}</span>;
 }
 
 function Auth({ onLogin }) {
@@ -145,8 +164,9 @@ function TaskDetails({ task, tags, user, mutate, busy }) {
     <section className="box stack">
       <h3>Зависимости</h3>
       <p>Эти задачи нужно выполнить раньше текущей.</p>
-      {task.dependencies.length ? <ul>{task.dependencies.map(dep => <li key={dep.id}>
-        {dep.name} · {statuses[dep.status]}
+      {task.dependencies.length ? <ul className="record-list" role="list">{task.dependencies.map(dep => <li className="row" key={dep.id}>
+        <strong className="record-name">{dep.name}</strong>
+        <TaskStatus status={dep.status} />
         {canEdit && <button disabled={busy} className="secondary" onClick={() => mutate(base + '/dependencies/' + dep.id, 'DELETE')}>Убрать связь</button>}
       </li>)}</ul> : <p>Зависимостей пока нет.</p>}
     </section>
@@ -161,8 +181,9 @@ function TaskDetails({ task, tags, user, mutate, busy }) {
     <section className="box stack">
       <h3>Совместная работа</h3>
       <p>Редактор может менять заметку. Читатель может её просматривать.</p>
-      <ul>{task.members.map(member => <li key={member.userId}>
-        {member.username} · {member.role === 'owner' ? 'Владелец' : member.role === 'editor' ? 'Редактор' : 'Читатель'}
+      <ul className="record-list" role="list">{task.members.map(member => <li className="row" key={member.userId}>
+        <strong className="record-name">{member.username}</strong>
+        <span className="task-role">{roleLabels[member.role]}</span>
         {role === 'owner' && member.role !== 'owner' && <>
           <button disabled={busy} className="secondary" onClick={() => mutate(base + '/members/' + member.userId, 'PATCH', { role: member.role === 'editor' ? 'viewer' : 'editor' })}>Сделать {member.role === 'editor' ? 'читателем' : 'редактором'}</button>
           <button disabled={busy} className="secondary" onClick={() => mutate(base + '/members/' + member.userId, 'DELETE')}>Убрать доступ</button>
@@ -181,7 +202,56 @@ function TaskDetails({ task, tags, user, mutate, busy }) {
   </div>;
 }
 
-// Отдельные вкладки запрашивают данные только при открытии или смене алгоритма.
+function TaskRanking({ tasks, isPlan }) {
+  if (!tasks.length) return <p className="insight-empty">Задач пока нет.</p>;
+  return <ol className="ranking-list" role="list">
+    {tasks.map((task, index) => <li key={task.id}>
+      <span className="ranking-position" aria-hidden="true">{index + 1}</span>
+      <div className="ranking-task">
+        <h2>{task.name}</h2>
+        <div className="row">
+          <TaskStatus status={task.status} />
+          <span className="task-role">Приоритет {task.priority}</span>
+        </div>
+        {isPlan && task.dependencies.length > 0 && <div className="ranking-dependencies">
+          <h3>Сначала выполнить</h3>
+          <ul className="record-list" role="list">
+            {task.dependencies.map(dep => <li className="row" key={dep.id}>
+              <span className="record-name">{dep.name}</span>
+              <TaskStatus status={dep.status} />
+            </li>)}
+          </ul>
+        </div>}
+      </div>
+    </li>)}
+  </ol>;
+}
+
+function TaskStatistics({ data }) {
+  return <>
+    <dl className="statistics-summary">
+      <div><dt>Всего задач</dt><dd>{data.total}</dd></div>
+      {Object.entries(statuses).map(([status, title]) => <div key={status} className={`task-status-${status}`}>
+        <dt>{title}</dt><dd>{data[status]}</dd>
+      </div>)}
+      <div><dt>Не выполнено</dt><dd>{data.started + data.planned}</dd></div>
+    </dl>
+    <section className="priority-distribution" aria-labelledby="distribution-heading">
+      <h2 id="distribution-heading">Распределение по приоритетам</h2>
+      <ul role="list">
+        {Object.entries(data.priorityDistribution).sort(([a], [b]) => Number(b) - Number(a))
+          .map(([priority, count]) => <li key={priority}>
+            <span>Приоритет {priority}</span>
+            <span className="distribution-track" aria-hidden="true">
+              <span style={{ width: `${data.total ? count / data.total * 100 : 0}%` }} />
+            </span>
+            <strong>{count}</strong>
+          </li>)}
+      </ul>
+    </section>
+  </>;
+}
+
 function Insights({ tab }) {
   const [algorithm, setAlgorithm] = useState('BST');
   const [count, setCount] = useState(5);
@@ -192,16 +262,16 @@ function Insights({ tab }) {
     let active = true;
     setResult(null);
     setError('');
-    const path = tab === 'plan' ? '/tasks/recommended' : tab === 'top'
-      ? '/tasks/top-priority?' + new URLSearchParams({ n: count, algorithm })
-      : '/statistics/task';
-    api(path).then(data => { if (active) setResult(data); })
+    const request = tab === 'stats' ? api('/statistics/task') : fetchTaskList(tab === 'plan'
+      ? '/tasks/recommended'
+      : '/tasks/top-priority?' + new URLSearchParams({ n: count, algorithm }));
+    request.then(data => { if (active) setResult(data); })
       .catch(err => { if (active) setError(err.message); });
     return () => { active = false; };
   }, [tab, algorithm, count]);
   return <section className="panel stack">
     <h1>{tab === 'plan' ? 'Рекомендуемый порядок' : tab === 'top' ? 'Высший приоритет' : 'Статистика'}</h1>
-    {tab === 'top' && <div className="row">
+    {tab === 'top' && <div className="row insight-controls">
       <label>Алгоритм<select value={algorithm} onChange={event => setAlgorithm(event.target.value)}>{Object.entries(algorithms).map(([key, title]) => <option key={key} value={key}>{title}</option>)}</select></label>
       <form className="row" onSubmit={event => { event.preventDefault(); setCount(Number(countInput)); }}>
         <label>Количество задач<input type="number" min="1" max="2147483647" step="1" required
@@ -209,14 +279,12 @@ function Insights({ tab }) {
         <button type="submit">Показать</button>
       </form>
     </div>}
-    {error ? <p role="alert">{error}</p> : !result ? <p>Загружаю…</p> : tab === 'stats'
-      ? <><p>Всего: {result.total} · Выполнено: {result.completed} · Не выполнено: {result.started + result.planned} · В работе: {result.started} · Запланировано: {result.planned}</p><ul>{Object.entries(result.priorityDistribution).map(([priority, total]) => <li key={priority}>Приоритет {priority}: {total}</li>)}</ul></>
-      : result.length ? <ol>{result.map(task => <li key={task.id}>
-        {task.name} · приоритет {task.priority}
-        {tab === 'plan' && task.dependencies.length > 0 && <ul>
-          {task.dependencies.map(dep => <li key={dep.id}>Сначала: {dep.name} · {statuses[dep.status]}</li>)}
-        </ul>}
-      </li>)}</ol> : <p>Задач пока нет.</p>}
+    {error ? <p role="alert">{error}</p> : !result ? <p role="status">Загружаю…</p> : tab === 'stats'
+      ? <TaskStatistics data={result} />
+      : <>
+        <ExecutionTime label={tab === 'plan' ? 'Расчёт порядка' : 'Подбор задач'} value={result.executionTimeMs} />
+        <TaskRanking tasks={result.tasks} isPlan={tab === 'plan'} />
+      </>}
   </section>;
 }
 
@@ -344,6 +412,7 @@ function Workspace({ user, onLogout }) {
   const [deadlineTo, setDeadlineTo] = useState('');
   const [sort, setSort] = useState('');
   const [sortAlgorithm, setSortAlgorithm] = useState('MERGE');
+  const [timings, setTimings] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [statusFeedback, setStatusFeedback] = useState(null);
@@ -355,6 +424,7 @@ function Workspace({ user, onLogout }) {
 
   const load = useCallback(async () => {
     const request = ++requestNumber.current;
+    setTimings(null);
     const params = new URLSearchParams();
     if (status) params.set('status', status);
     if (priority !== '') params.set('priority', priority);
@@ -362,20 +432,32 @@ function Workspace({ user, onLogout }) {
       if (deadlineFrom) params.set('deadlineFrom', deadlineBoundary(deadlineFrom, false));
       if (deadlineTo) params.set('deadlineTo', deadlineBoundary(deadlineTo, true));
     }
+    const hasFilters = params.size > 0;
+    let listLabel = hasFilters ? 'Фильтрация' : 'Обработка списка';
     if (sort) {
       params.set('sortBy', sort);
       params.set('direction', sort === 'PRIORITY' ? 'DESC' : 'ASC');
       params.set('algorithm', sortAlgorithm);
+      listLabel = hasFilters ? 'Фильтрация и сортировка' : 'Сортировка';
     }
-    const searchParams = new URLSearchParams({ name: query.trim() });
-    const requests = [api('/tasks'), params.size ? api('/tasks?' + params) : null,
-      query.trim() ? api('/tasks/search?' + searchParams) : null];
-    const [all, filtered, matches] = await Promise.all(requests);
-    // При быстром вводе ответ на предыдущий запрос может прийти последним.
-    if (request !== requestNumber.current) return;
-    const ids = matches && new Set(matches.map(task => task.id));
-    setAllTasks(all);
-    setTasks((filtered || all).filter(task => !ids || ids.has(task.id)));
+    const name = query.trim();
+    const requests = [
+      fetchTaskList('/tasks'),
+      params.size ? fetchTaskList('/tasks?' + params) : null,
+      name ? fetchTaskList('/tasks/search?' + new URLSearchParams({ name })) : null,
+    ];
+    try {
+      const [all, filtered, matches] = await Promise.all(requests);
+      // При быстром вводе ответ на предыдущий запрос может прийти последним.
+      if (request !== requestNumber.current) return;
+      const list = filtered || all;
+      const matchedIds = matches && new Set(matches.tasks.map(task => task.id));
+      setAllTasks(all.tasks);
+      setTasks(matchedIds ? list.tasks.filter(task => matchedIds.has(task.id)) : list.tasks);
+      setTimings({ listLabel, list: list.executionTimeMs, search: matches?.executionTimeMs });
+    } catch (err) {
+      if (request === requestNumber.current) throw err;
+    }
   }, [status, priority, deadlineFrom, deadlineTo, invalidDateRange, sort, sortAlgorithm, query]);
 
   useEffect(() => {
@@ -610,6 +692,10 @@ function Workspace({ user, onLogout }) {
             </label>}
           </section>
         </div>
+        {(Number.isFinite(timings?.list) || Number.isFinite(timings?.search)) && <div className="row">
+          <ExecutionTime label={timings.listLabel} value={timings.list} />
+          <ExecutionTime label="Поиск по дереву" value={timings.search} />
+        </div>}
       </section>
       {editor && <TaskForm key={editor.task?.id || 'new'} task={editor.task} onSave={save} onCancel={() => setEditor(null)} />}
       {!tasks.length && <p>Задачи не найдены.</p>}
@@ -634,7 +720,7 @@ function Workspace({ user, onLogout }) {
           <div className="row">
             <span className="status-label">Статус</span>
             {role === 'viewer' ? (
-              <span className={`task-status task-status-${task.status}`}>{statuses[task.status]}</span>
+              <TaskStatus status={task.status} />
             ) : (
               <select className={`task-status task-status-${task.status}`}
                 aria-label={'Изменить статус задачи ' + task.name}

@@ -148,7 +148,7 @@ function TaskForm({ task, onSave, onCancel }) {
   </dialog>;
 }
 
-function TaskDetails({ task, tags, user, mutate, busy, error, onClose, initialSection }) {
+function TaskDetails({ task, tags, user, mutate, busy, error, onClose, initialSection, onOpenTask }) {
   const dialog = useRef(null);
   const [section, setSection] = useState(initialSection);
   useEffect(() => {
@@ -188,7 +188,8 @@ function TaskDetails({ task, tags, user, mutate, busy, error, onClose, initialSe
         <h3>Зависимости</h3>
         <p>Эти задачи нужно выполнить раньше текущей.</p>
         {task.dependencies.length ? <ul className="record-list" role="list">{task.dependencies.map(dep => <li className="row" key={dep.id}>
-          <strong className="record-name">{dep.name}</strong>
+          <button type="button" className="task-title-link record-name" aria-haspopup="dialog"
+            disabled={busy} onClick={() => onOpenTask(dep.id)}>{dep.name}</button>
           <TaskStatus status={dep.status} />
           {canEdit && <button disabled={busy} className="secondary" onClick={() => mutate(base + '/dependencies/' + dep.id, 'DELETE')}>Убрать связь</button>}
         </li>)}</ul> : <p>Зависимостей пока нет.</p>}
@@ -227,13 +228,14 @@ function TaskDetails({ task, tags, user, mutate, busy, error, onClose, initialSe
   </dialog>;
 }
 
-function TaskRanking({ tasks, isPlan }) {
+function TaskRanking({ tasks, isPlan, onOpenTask }) {
   if (!tasks.length) return <p className="insight-empty">Задач пока нет.</p>;
   return <ol className="ranking-list" role="list">
     {tasks.map((task, index) => <li key={task.id}>
       <span className="ranking-position" aria-hidden="true">{index + 1}</span>
       <div className="ranking-task">
-        <h2>{task.name}</h2>
+        <h2><button type="button" className="task-title-link" aria-haspopup="dialog"
+          onClick={() => onOpenTask(task.id)}>{task.name}</button></h2>
         <div className="row">
           <TaskStatus status={task.status} />
           <span className="task-role">Приоритет {task.priority}</span>
@@ -242,7 +244,8 @@ function TaskRanking({ tasks, isPlan }) {
           <h3>Сначала выполнить</h3>
           <ul className="record-list" role="list">
             {task.dependencies.map(dep => <li className="row" key={dep.id}>
-              <span className="record-name">{dep.name}</span>
+              <button type="button" className="task-title-link record-name" aria-haspopup="dialog"
+                onClick={() => onOpenTask(dep.id)}>{dep.name}</button>
               <TaskStatus status={dep.status} />
             </li>)}
           </ul>
@@ -277,7 +280,7 @@ function TaskStatistics({ data }) {
   </>;
 }
 
-function Insights({ tab }) {
+function Insights({ tab, onOpenTask }) {
   const [algorithm, setAlgorithm] = useState('BST');
   const [count, setCount] = useState(5);
   const [countInput, setCountInput] = useState('5');
@@ -308,7 +311,7 @@ function Insights({ tab }) {
       ? <TaskStatistics data={result} />
       : <>
         <ExecutionTime label={tab === 'plan' ? 'Расчёт порядка' : 'Подбор задач'} value={result.executionTimeMs} />
-        <TaskRanking tasks={result.tasks} isPlan={tab === 'plan'} />
+        <TaskRanking tasks={result.tasks} isPlan={tab === 'plan'} onOpenTask={onOpenTask} />
       </>}
   </section>;
 }
@@ -668,7 +671,7 @@ function Workspace({ user, onLogout }) {
     <nav aria-label="Разделы" className="row">{Object.entries({ tasks: 'Задачи', plan: 'Рекомендуемый порядок', top: 'Высший приоритет', stats: 'Статистика' }).map(([key, title]) =>
       <button key={key} aria-pressed={tab === key} className={tab === key ? '' : 'secondary'} onClick={() => setTab(key)}>{title}</button>)}</nav>
     {error && !details && <p role="alert">{error}</p>}
-    {tab !== 'tasks' ? <Insights key={tab} tab={tab} /> : <>
+    {tab !== 'tasks' ? <Insights key={tab} tab={tab} onOpenTask={open} /> : <>
       <section className="panel task-tools" aria-labelledby="tasks-heading">
         <div className="row heading task-tools-header">
           <h1 id="tasks-heading">Задачи</h1>
@@ -773,6 +776,13 @@ function Workspace({ user, onLogout }) {
               {statusFeedback.message}
             </p>}
           </div>
+          {task.dependencies.length > 0 && <div className="row task-dependency-preview">
+            <span>Сначала выполнить</span>
+            <button type="button" className="task-title-link" aria-haspopup="dialog" disabled={busy}
+              onClick={() => open(task.dependencies[0].id)}>{task.dependencies[0].name}</button>
+            {task.dependencies.length > 1 && <button type="button" className="secondary" aria-haspopup="dialog"
+              disabled={busy} onClick={() => open(task.id, 'links')}>Ещё {task.dependencies.length - 1}</button>}
+          </div>}
           <div className="row">{task.tags.map(tag => <span className="tag" key={tag.id}>{tag.name}</span>)}</div>
           <div className="row">
             <button type="button" className="secondary" disabled={busy || checkingPermission !== null}
@@ -788,7 +798,7 @@ function Workspace({ user, onLogout }) {
       })}
     </>}
     {details && <TaskDetails key={details.id} task={details} tags={tags} user={user}
-      mutate={mutate} busy={busy} error={error} initialSection={detailSection} onClose={closeDetails} />}
+      mutate={mutate} busy={busy} error={error} initialSection={detailSection} onClose={closeDetails} onOpenTask={open} />}
     {linkTask && <LinkDialog task={linkTask} allTasks={allTasks}
       onClose={() => setLinkTask(null)} onLinked={refreshAfterLink} />}
     {quickEdit && <QuickFieldDialog task={quickEdit.task} field={quickEdit.field}

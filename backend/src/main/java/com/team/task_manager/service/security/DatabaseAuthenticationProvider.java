@@ -10,6 +10,7 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
@@ -34,9 +35,17 @@ public class DatabaseAuthenticationProvider implements AuthenticationProvider {
 
         AuthenticatedUser principal = new AuthenticatedUser(
                 user.id(),
-                user.username()
+                user.username(),
+                user.role()
         );
-        return UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of());
+        return UsernamePasswordAuthenticationToken.authenticated(
+                principal, null, List.of(
+                        new SimpleGrantedAuthority(
+                                "ROLE_" + user.role()
+                                        .name()
+                        )
+                )
+        );
     }
 
     @Override

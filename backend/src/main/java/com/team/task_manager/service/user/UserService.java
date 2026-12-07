@@ -1,0 +1,50 @@
+package com.team.task_manager.service.user;
+
+import com.team.task_manager.repository.user.UserRepository;
+import com.team.task_manager.controller.error.exception.user.UserNotFoundException;
+import com.team.task_manager.repository.user.entity.UserDto;
+import com.team.task_manager.service.security.auth.AuthService;
+import com.team.task_manager.service.security.auth.entity.CredentialsDto;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class UserService {
+    private final UserRepository userRepository;
+    private final AuthService authService;
+
+    @Transactional(readOnly = true)
+    public long count() {
+        return userRepository.count();
+    }
+
+    @Transactional(readOnly = true)
+    public List<UserDto> findAll() {
+        return userRepository.findAll();
+    }
+
+    @Transactional(readOnly = true)
+    public UserDto findById(
+            Long userId
+    ) {
+        return userRepository.findById(userId)
+                .orElseThrow(() -> new UserNotFoundException(userId));
+    }
+
+    @Transactional
+    public UserDto create(
+            CredentialsDto credentials
+    ) {
+        return authService.register(credentials);
+    }
+
+    @Transactional
+    public void delete(
+            Long userId
+    ) {
+        userRepository.deleteById(userId);
+    }
+}

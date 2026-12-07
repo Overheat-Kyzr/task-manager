@@ -9,6 +9,7 @@ import com.team.task_manager.jooq.generated.enums.TaskStatus;
 import com.team.task_manager.repository.task.entity.TaskDto;
 import com.team.task_manager.service.statistics.entity.TaskStatisticsDto;
 import com.team.task_manager.service.task.TaskService;
+import com.team.task_manager.service.user.UserService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -25,7 +26,10 @@ class StatisticsServiceTest {
                         task(3L, TaskStatus.started), task(4L, TaskStatus.completed)
                 )
         );
-        StatisticsService statisticsService = new StatisticsService(taskService);
+        StatisticsService statisticsService = new StatisticsService(
+                taskService,
+                mock(UserService.class)
+        );
 
         TaskStatisticsDto statistics = statisticsService.getStatistics(USER_ID);
 
@@ -64,7 +68,10 @@ class StatisticsServiceTest {
     void returnsZerosWhenUserHasNoTasks() {
         TaskService taskService = mock(TaskService.class);
         when(taskService.findAll(USER_ID)).thenReturn(List.of());
-        StatisticsService statisticsService = new StatisticsService(taskService);
+        StatisticsService statisticsService = new StatisticsService(
+                taskService,
+                mock(UserService.class)
+        );
 
         TaskStatisticsDto statistics = statisticsService.getStatistics(USER_ID);
 

@@ -6,6 +6,7 @@ public record UserDto(
         Long id,
         String username,
         String passwordHash,
+        UserRole role,
         OffsetDateTime createdAt
 ) {
 }

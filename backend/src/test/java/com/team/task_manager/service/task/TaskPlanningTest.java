@@ -9,6 +9,7 @@ import com.team.task_manager.repository.task.TaskRepository;
 import com.team.task_manager.repository.task.entity.TaskDependencyDto;
 import com.team.task_manager.repository.task.entity.TaskDto;
 import com.team.task_manager.service.tag.TagService;
+import com.team.task_manager.service.user.UserService;
 import com.team.task_manager.service.task.entity.sort.TopNAlgorithm;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -21,7 +22,8 @@ class TaskPlanningTest {
             mock(TagService.class),
             mock(TaskMemberService.class),
             new TaskFilter(),
-            new TaskSorter()
+            new TaskSorter(),
+            mock(UserService.class)
     );
 
     // Проверяет выдачу N задач с наибольшим приоритетом

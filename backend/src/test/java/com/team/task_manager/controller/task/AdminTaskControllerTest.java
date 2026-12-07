@@ -1,0 +1,722 @@
+package com.team.task_manager.controller.task;
+
+import static com.team.task_manager.jooq.generated.Tables.USERS;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import com.team.task_manager.jooq.generated.enums.TaskMemberRole;
+import com.team.task_manager.jooq.generated.enums.TaskStatus;
+import com.team.task_manager.repository.tag.TagRepository;
+import com.team.task_manager.repository.task.TaskRepository;
+import com.team.task_manager.repository.task.entity.TaskDto;
+import com.team.task_manager.repository.task.member.TaskMemberRepository;
+import com.team.task_manager.repository.user.UserRepository;
+import com.team.task_manager.repository.user.entity.UserDto;
+import com.team.task_manager.service.security.entity.AuthenticatedUser;
+import com.team.task_manager.service.task.TaskService;
+import com.team.task_manager.controller.error.exception.task.TaskAccessDeniedException;
+import jakarta.servlet.Filter;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.UUID;
+import org.jooq.DSLContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.WebApplicationContext;
+import tools.jackson.databind.ObjectMapper;
+
+@SpringBootTest
+@Transactional
+class AdminTaskControllerTest {
+    @Autowired
+    private WebApplicationContext context;
+    @Autowired
+    private UserRepository users;
+    @Autowired
+    private TaskRepository tasks;
+    @Autowired
+    private TagRepository tags;
+    @Autowired
+    private TaskMemberRepository members;
+    @Autowired
+    private TaskService taskService;
+    @Autowired
+    private DSLContext dsl;
+    @Autowired
+    private ObjectMapper mapper;
+
+    private MockMvc mvc;
+    private MockHttpSession adminSession;
+    private UserDto owner;
+    private UserDto otherOwner;
+
+    @BeforeEach
+    void setUp() {
+        UserDto admin = users.create("admin-" + UUID.randomUUID(), "test-hash");
+        dsl.update(USERS)
+                .set(USERS.ROLE, com.team.task_manager.jooq.generated.enums.UserRole.ADMIN)
+                .where(USERS.ID.eq(admin.id()))
+                .execute();
+        adminSession = session(
+                users.findById(admin.id())
+                        .orElseThrow()
+        );
+        owner = users.create("owner-" + UUID.randomUUID(), "test-hash");
+        otherOwner = users.create("other-" + UUID.randomUUID(), "test-hash");
+        mvc = MockMvcBuilders.webAppContextSetup(context)
+                .addFilters(context.getBean("springSecurityFilterChain", Filter.class))
+                .build();
+    }
+
+    @AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
+    }
+
+    // Проверяет создание задачи выбранному владельцу, чтение, изменение и повторное
+    // удаление
+    @Test
+    void adminCanManageAnotherUsersTask() throws Exception {
+        var response = mvc.perform(
+                post("/admin/tasks").session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"ownerUserId":%d,"name":"Новая задача","description":"Текст",
+                                 "priority":5,"deadline":"2026-12-10T12:00:00Z"}
+                                """.formatted(owner.id()))
+        )
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("Новая задача"))
+                .andExpect(jsonPath("$.status").value("planned"))
+                .andExpect(jsonPath("$.members.length()").value(1))
+                .andExpect(jsonPath("$.members[0].userId").value(owner.id()))
+                .andExpect(jsonPath("$.members[0].role").value("owner"))
+                .andReturn()
+                .getResponse();
+        long id = mapper.readTree(response.getContentAsString())
+                .path("id")
+                .asLong();
+        assertEquals(
+                owner.id(), tasks.findById(id)
+                        .orElseThrow()
+                        .createdByUserId()
+        );
+
+        mvc.perform(get("/admin/tasks/{id}", id).session(adminSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.description").value("Текст"))
+                .andExpect(jsonPath("$.members[0].username").value(owner.username()));
+        mvc.perform(get("/tasks/{id}", id).session(adminSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id));
+        mvc.perform(get("/tasks").session(session(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result[0].id").value(id));
+        mvc.perform(get("/tasks").session(adminSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result").isEmpty());
+
+        mvc.perform(
+                patch("/admin/tasks/{id}", id).session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Изменённая задача","status":"started","deadline":null}
+                                """)
+        )
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+        TaskDto saved = tasks.findById(id)
+                .orElseThrow();
+        assertEquals("Изменённая задача", saved.name());
+        assertEquals(TaskStatus.started, saved.status());
+        assertEquals("Текст", saved.description());
+        assertEquals(5, saved.priority());
+        assertNull(saved.deadline());
+
+        mvc.perform(delete("/admin/tasks/{id}", id).session(adminSession))
+                .andExpect(status().isNoContent());
+        mvc.perform(delete("/admin/tasks/{id}", id).session(adminSession))
+                .andExpect(status().isNoContent());
+        assertTrue(
+                tasks.findById(id)
+                        .isEmpty()
+        );
+        assertTrue(
+                members.findAll(id)
+                        .isEmpty()
+        );
+    }
+
+    // Проверяет доступ администратора через обычные ручки и личную выдачу списка
+    @Test
+    void adminCanManageTasksThroughRegularEndpoints() throws Exception {
+        TaskDto task = createTask(owner, "Other user's task", 5, null);
+        mvc.perform(get("/tasks").session(adminSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result").isEmpty());
+        mvc.perform(get("/tasks/{id}", task.id()).session(adminSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(task.id()))
+                .andExpect(jsonPath("$.members[0].userId").value(owner.id()));
+        mvc.perform(get("/tasks/{id}/members", task.id()).session(adminSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].userId").value(owner.id()));
+        mvc.perform(
+                patch("/tasks/{id}", task.id()).session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Changed by admin\"}")
+        )
+                .andExpect(status().isNoContent());
+        assertEquals(
+                "Changed by admin", tasks.findById(task.id())
+                        .orElseThrow()
+                        .name()
+        );
+        assertEquals(
+                List.of(owner.id()), members.findAll(task.id())
+                        .stream()
+                        .map(member -> member.userId())
+                        .toList()
+        );
+        mvc.perform(delete("/tasks/{id}", task.id()).session(adminSession))
+                .andExpect(status().isNoContent());
+        assertTrue(
+                tasks.findById(task.id())
+                        .isEmpty()
+        );
+    }
+
+    // Проверяет выдачу без дублей, все роли участия пользователя и три сортировки
+    @Test
+    void listsFiltersAndSortsTasks() throws Exception {
+        TaskDto first = createTask(owner, "Alpha", 2, "2026-12-10T12:00:00Z");
+        TaskDto second = createTask(owner, "Beta", 9, "2026-12-11T12:00:00Z");
+        TaskDto shared = createTask(otherOwner, "Gamma", 5, null);
+        members.add(shared.id(), owner.id(), TaskMemberRole.viewer);
+        members.add(second.id(), otherOwner.id(), TaskMemberRole.editor);
+
+        mvc.perform(get("/admin/tasks").session(adminSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.length()").value(3))
+                .andExpect(jsonPath("$.executionTimeMs").isNumber());
+        for (String algorithm : List.of("MERGE", "QUICK", "INSERTION")) {
+            mvc.perform(
+                    get("/admin/tasks").session(adminSession)
+                            .param(
+                                    "userId", owner.id()
+                                            .toString()
+                            )
+                            .param("sortBy", "PRIORITY")
+                            .param("direction", "DESC")
+                            .param("algorithm", algorithm)
+            )
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.result.length()").value(3))
+                    .andExpect(jsonPath("$.result[0].id").value(second.id()))
+                    .andExpect(jsonPath("$.result[1].id").value(shared.id()))
+                    .andExpect(jsonPath("$.result[2].id").value(first.id()));
+        }
+        mvc.perform(
+                get("/admin/tasks").session(adminSession)
+                        .param(
+                                "userId", otherOwner.id()
+                                        .toString()
+                        )
+                        .param("sortBy", "NAME")
+        )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.length()").value(2))
+                .andExpect(jsonPath("$.result[0].id").value(second.id()))
+                .andExpect(jsonPath("$.result[1].id").value(shared.id()));
+        mvc.perform(
+                get("/admin/tasks").session(adminSession)
+                        .param("status", "planned")
+                        .param("priority", "9")
+                        .param("deadlineFrom", "2026-12-11T12:00:00Z")
+                        .param("deadlineTo", "2026-12-11T12:00:00Z")
+        )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.length()").value(1))
+                .andExpect(jsonPath("$.result[0].id").value(second.id()));
+        mvc.perform(
+                get("/admin/tasks").session(adminSession)
+                        .param("status", "started")
+        )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result").isEmpty());
+        mvc.perform(
+                get("/admin/tasks").session(adminSession)
+                        .param("userId", "999999999")
+        )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result").isEmpty());
+    }
+
+    // Проверяет пустую выдачу при отсутствии задач
+    @Test
+    void returnsEmptyTaskList() throws Exception {
+        mvc.perform(get("/admin/tasks").session(adminSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result").isEmpty())
+                .andExpect(jsonPath("$.executionTimeMs").isNumber());
+    }
+
+    // Проверяет запрет завершения до выполнения зависимости даже для администратора
+    @ParameterizedTest
+    @ValueSource(strings = {"/admin/tasks", "/tasks"})
+    void requiresCompletedDependencies(
+            String path
+    ) throws Exception {
+        TaskDto dependency = createTask(otherOwner, "Dependency", 5, null);
+        TaskDto task = createTask(owner, "Task", 5, null);
+        tasks.addDependency(task.id(), dependency.id());
+
+        mvc.perform(
+                patch(path + "/{id}", task.id()).session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"completed\"}")
+        )
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("TASK_COMPLETION_BLOCKED"));
+        assertEquals(
+                TaskStatus.planned, tasks.findById(task.id())
+                        .orElseThrow()
+                        .status()
+        );
+        mvc.perform(get(path + "/{id}", task.id()).session(adminSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.dependencies[0].id").value(dependency.id()));
+
+        for (Long id : List.of(dependency.id(), task.id())) {
+            mvc.perform(
+                    patch(path + "/{id}", id).session(adminSession)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"status\":\"completed\"}")
+            )
+                    .andExpect(status().isNoContent());
+            assertEquals(
+                    TaskStatus.completed, tasks.findById(id)
+                            .orElseThrow()
+                            .status()
+            );
+        }
+    }
+
+    // Проверяет управление чужими зависимостями админом и запрет циклов
+    @Test
+    void adminCanManageDependenciesWithoutMembership() throws Exception {
+        TaskDto task = createTask(owner, "Task", 5, null);
+        TaskDto dependency = createTask(otherOwner, "Dependency", 5, null);
+
+        mvc.perform(
+                post("/tasks/{id}/dependencies/{dependencyId}", task.id(), dependency.id())
+                        .session(adminSession)
+        )
+                .andExpect(status().isNoContent());
+        assertTrue(tasks.dependencyExists(task.id(), dependency.id()));
+
+        mvc.perform(
+                post("/tasks/{id}/dependencies/{dependencyId}", task.id(), dependency.id())
+                        .session(adminSession)
+        )
+                .andExpect(status().isConflict());
+        mvc.perform(
+                post("/tasks/{id}/dependencies/{dependencyId}", dependency.id(), task.id())
+                        .session(adminSession)
+        )
+                .andExpect(status().isConflict());
+        assertFalse(tasks.dependencyExists(dependency.id(), task.id()));
+        mvc.perform(
+                post("/tasks/{id}/dependencies/{dependencyId}", task.id(), task.id())
+                        .session(adminSession)
+        )
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/tasks/{id}/dependencies/999999999", task.id()).session(adminSession))
+                .andExpect(status().isNotFound());
+
+        mvc.perform(
+                delete("/tasks/{id}/dependencies/{dependencyId}", task.id(), dependency.id())
+                        .session(adminSession)
+        )
+                .andExpect(status().isNoContent());
+        assertFalse(tasks.dependencyExists(task.id(), dependency.id()));
+        mvc.perform(
+                delete("/tasks/{id}/dependencies/{dependencyId}", task.id(), dependency.id())
+                        .session(adminSession)
+        )
+                .andExpect(status().isNotFound());
+        mvc.perform(
+                post("/tasks/999999999/dependencies/{dependencyId}", dependency.id())
+                        .session(adminSession)
+        )
+                .andExpect(status().isNotFound());
+    }
+
+    // Проверяет добавление и повторное удаление тега админом у чужой задачи
+    @Test
+    void adminCanManageTagsWithoutMembership() throws Exception {
+        TaskDto task = createTask(owner, "Task", 5, null);
+        Long tagId = tags.findAll()
+                .getFirst()
+                .id();
+
+        mvc.perform(post("/tasks/{id}/tags/{tagId}", task.id(), tagId).session(adminSession))
+                .andExpect(status().isNoContent());
+        assertTrue(tasks.taskTagExists(task.id(), tagId));
+
+        mvc.perform(post("/tasks/{id}/tags/{tagId}", task.id(), tagId).session(adminSession))
+                .andExpect(status().isConflict());
+
+        mvc.perform(delete("/tasks/{id}/tags/{tagId}", task.id(), tagId).session(adminSession))
+                .andExpect(status().isNoContent());
+        assertFalse(tasks.taskTagExists(task.id(), tagId));
+        mvc.perform(delete("/tasks/{id}/tags/{tagId}", task.id(), tagId).session(adminSession))
+                .andExpect(status().isNoContent());
+        assertTrue(
+                tags.findById(tagId)
+                        .isPresent()
+        );
+    }
+
+    // Проверяет запрет изменения тегов посторонним пользователем и наблюдателем
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void deniesTagChangesWithoutEditorRole(
+            boolean viewer
+    ) throws Exception {
+        TaskDto task = createTask(owner, "Task", 5, null);
+        Long tagId = tags.findAll()
+                .getFirst()
+                .id();
+        if (viewer) {
+            members.add(task.id(), otherOwner.id(), TaskMemberRole.viewer);
+        }
+        MockHttpSession userSession = session(otherOwner);
+
+        mvc.perform(post("/tasks/{id}/tags/{tagId}", task.id(), tagId).session(userSession))
+                .andExpect(status().isForbidden());
+        assertFalse(tasks.taskTagExists(task.id(), tagId));
+
+        tasks.addTag(task.id(), tagId);
+        mvc.perform(delete("/tasks/{id}/tags/{tagId}", task.id(), tagId).session(userSession))
+                .andExpect(status().isForbidden());
+        assertTrue(tasks.taskTagExists(task.id(), tagId));
+    }
+
+    // Проверяет управление соавторами админом без изменения владельца задачи
+    @Test
+    void adminCanManageMembersWithoutMembership() throws Exception {
+        TaskDto task = createTask(owner, "Task", 5, null);
+        String memberRequest = "{\"userId\":%d,\"role\":\"editor\"}".formatted(otherOwner.id());
+
+        mvc.perform(
+                post("/tasks/{id}/members", task.id()).session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(memberRequest)
+        )
+                .andExpect(status().isCreated());
+        assertEquals(
+                TaskMemberRole.editor, members.findRole(task.id(), otherOwner.id())
+                        .orElseThrow()
+        );
+        mvc.perform(
+                post("/tasks/{id}/members", task.id()).session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(memberRequest)
+        )
+                .andExpect(status().isConflict());
+
+        mvc.perform(
+                patch("/tasks/{id}/members/{userId}", task.id(), otherOwner.id())
+                        .session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role\":\"viewer\"}")
+        )
+                .andExpect(status().isNoContent());
+        assertEquals(
+                TaskMemberRole.viewer, members.findRole(task.id(), otherOwner.id())
+                        .orElseThrow()
+        );
+
+        mvc.perform(
+                patch("/tasks/{id}/members/{userId}", task.id(), owner.id()).session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role\":\"viewer\"}")
+        )
+                .andExpect(status().isBadRequest());
+        mvc.perform(
+                delete("/tasks/{id}/members/{userId}", task.id(), owner.id()).session(adminSession)
+        )
+                .andExpect(status().isBadRequest());
+        assertEquals(
+                TaskMemberRole.owner, members.findRole(task.id(), owner.id())
+                        .orElseThrow()
+        );
+
+        mvc.perform(
+                delete("/tasks/{id}/members/{userId}", task.id(), otherOwner.id())
+                        .session(adminSession)
+        )
+                .andExpect(status().isNoContent());
+        assertTrue(
+                members.findRole(task.id(), otherOwner.id())
+                        .isEmpty()
+        );
+        mvc.perform(
+                post("/tasks/{id}/members", task.id()).session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"userId\":999999999,\"role\":\"editor\"}")
+        )
+                .andExpect(status().isNotFound());
+        mvc.perform(
+                post("/tasks/999999999/members").session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(memberRequest)
+        )
+                .andExpect(status().isNotFound());
+    }
+
+    // Проверяет, что редактор и наблюдатель по-прежнему не управляют соавторами
+    @ParameterizedTest
+    @ValueSource(strings = {"editor", "viewer"})
+    void ordinaryParticipantCannotManageMembers(
+            String role
+    ) throws Exception {
+        TaskDto task = createTask(owner, "Task", 5, null);
+        TaskMemberRole memberRole = TaskMemberRole.valueOf(role);
+        members.add(task.id(), otherOwner.id(), memberRole);
+        MockHttpSession userSession = session(otherOwner);
+
+        mvc.perform(
+                post("/tasks/{id}/members", task.id()).session(userSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"userId\":%d,\"role\":\"editor\"}".formatted(otherOwner.id()))
+        )
+                .andExpect(status().isForbidden());
+        mvc.perform(
+                patch("/tasks/{id}/members/{userId}", task.id(), otherOwner.id())
+                        .session(userSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role\":\"viewer\"}")
+        )
+                .andExpect(status().isForbidden());
+        mvc.perform(
+                delete("/tasks/{id}/members/{userId}", task.id(), otherOwner.id())
+                        .session(userSession)
+        )
+                .andExpect(status().isForbidden());
+        assertEquals(
+                memberRole, members.findRole(task.id(), otherOwner.id())
+                        .orElseThrow()
+        );
+    }
+
+    // Проверяет перенос зависимостей при удалении промежуточной задачи
+    @Test
+    void reconnectsDependenciesAfterDeletion() throws Exception {
+        TaskDto a = createTask(owner, "A", 5, null);
+        TaskDto b = createTask(owner, "B", 5, null);
+        TaskDto c = createTask(otherOwner, "C", 5, null);
+        TaskDto d = createTask(owner, "D", 5, null);
+        tasks.addDependency(c.id(), a.id());
+        tasks.addDependency(c.id(), b.id());
+        tasks.addDependency(d.id(), c.id());
+
+        mvc.perform(delete("/admin/tasks/{id}", c.id()).session(adminSession))
+                .andExpect(status().isNoContent());
+
+        assertTrue(
+                tasks.findById(c.id())
+                        .isEmpty()
+        );
+        assertEquals(
+                List.of(a.id(), b.id()), tasks.findDependencyIds(d.id())
+                        .stream()
+                        .sorted()
+                        .toList()
+        );
+        assertTrue(
+                tasks.findById(a.id())
+                        .isPresent()
+        );
+        assertTrue(
+                tasks.findById(b.id())
+                        .isPresent()
+        );
+    }
+
+    // Проверяет запрет всех административных ручек без входа и для обычного
+    // пользователя
+    @Test
+    void restrictsTaskEndpointsToAdmins() throws Exception {
+        MockHttpSession userSession = session(owner);
+        for (MockHttpServletRequestBuilder request : List.of(
+                get("/admin/tasks"), get("/admin/tasks/1"), post("/admin/tasks"),
+                patch("/admin/tasks/1"), delete("/admin/tasks/1")
+        )) {
+            mvc.perform(request)
+                    .andExpect(status().isUnauthorized());
+            mvc.perform(request.session(userSession))
+                    .andExpect(status().isForbidden());
+        }
+    }
+
+    // Проверяет запрет удаления чужой задачи обычным пользователем
+    @Test
+    void deniesDeletingAnotherUsersTask() {
+        TaskDto task = createTask(otherOwner, "Task", 5, null);
+        assertThrows(
+                TaskAccessDeniedException.class, () -> taskService.delete(task.id(), owner.id())
+        );
+        assertTrue(
+                tasks.findById(task.id())
+                        .isPresent()
+        );
+    }
+
+    // Проверяет отсутствие задачи и повторное удаление несуществующего ID
+    @Test
+    void handlesMissingTasks() throws Exception {
+        mvc.perform(get("/admin/tasks/999999999").session(adminSession))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("TASK_NOT_FOUND"));
+        mvc.perform(
+                patch("/admin/tasks/999999999").session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Changed\"}")
+        )
+                .andExpect(status().isNotFound());
+        mvc.perform(delete("/admin/tasks/999999999").session(adminSession))
+                .andExpect(status().isNoContent());
+    }
+
+    // Проверяет запрет создания задачи для отсутствующего владельца
+    @Test
+    void rejectsMissingOwner() throws Exception {
+        mvc.perform(
+                post("/admin/tasks").session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ownerUserId\":999999999,\"name\":\"Task\",\"priority\":5}")
+        )
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("USER_NOT_FOUND"));
+        assertTrue(
+                tasks.findAll()
+                        .isEmpty()
+        );
+    }
+
+    // Проверяет обязательного владельца, название и диапазон приоритета
+    @ParameterizedTest
+    @ValueSource(
+            strings = {"{\"name\":\"Task\",\"priority\":5}",
+                    "{\"ownerUserId\":0,\"name\":\"Task\",\"priority\":5}",
+                    "{\"ownerUserId\":1,\"name\":\" \",\"priority\":5}",
+                    "{\"ownerUserId\":1,\"name\":\"Task\",\"priority\":11}"}
+    )
+    void rejectsInvalidCreation(
+            String body
+    ) throws Exception {
+        mvc.perform(
+                post("/admin/tasks").session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+        )
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"));
+        assertTrue(
+                tasks.findAll()
+                        .isEmpty()
+        );
+    }
+
+    // Проверяет валидацию параметров выдачи, ID и тела изменения
+    @Test
+    void rejectsInvalidFiltersAndUpdate() throws Exception {
+        for (String query : List.of(
+                "userId=0", "priority=11", "priority=bad", "algorithm=UNKNOWN", "sortBy=UNKNOWN",
+                "direction=UNKNOWN", "status=UNKNOWN", "deadlineFrom=bad",
+                "deadlineFrom=2026-12-11T00:00:00Z&deadlineTo=2026-12-10T00:00:00Z"
+        )) {
+            mvc.perform(get("/admin/tasks?" + query).session(adminSession))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(delete("/admin/tasks/0").session(adminSession))
+                .andExpect(status().isBadRequest());
+        TaskDto task = createTask(owner, "Task", 5, null);
+        mvc.perform(
+                patch("/admin/tasks/{id}", task.id()).session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"priority\":11}")
+        )
+                .andExpect(status().isBadRequest());
+        assertEquals(
+                5, tasks.findById(task.id())
+                        .orElseThrow()
+                        .priority()
+        );
+    }
+
+    private TaskDto createTask(
+            UserDto user,
+            String name,
+            int priority,
+            String deadline
+    ) {
+        return taskService.create(
+                new TaskDto(
+                        null,
+                        null,
+                        name,
+                        "",
+                        priority,
+                        TaskStatus.planned,
+                        deadline == null ? null : OffsetDateTime.parse(deadline),
+                        null,
+                        null
+                ), user.id()
+        );
+    }
+
+    private MockHttpSession session(
+            UserDto user
+    ) {
+        var securityContext = SecurityContextHolder.createEmptyContext();
+        securityContext.setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(
+                        new AuthenticatedUser(
+                                user.id(),
+                                user.username(),
+                                user.role()
+                        ), null,
+                        List.of(
+                                new SimpleGrantedAuthority(
+                                        "ROLE_" + user.role()
+                                                .name()
+                                )
+                        )
+                )
+        );
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute(
+                HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, securityContext
+        );
+        return session;
+    }
+}

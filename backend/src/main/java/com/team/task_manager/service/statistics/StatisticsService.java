@@ -2,7 +2,9 @@ package com.team.task_manager.service.statistics;
 
 import com.team.task_manager.repository.task.entity.TaskDto;
 import com.team.task_manager.service.statistics.entity.TaskStatisticsDto;
+import com.team.task_manager.service.statistics.entity.AdminStatisticsDto;
 import com.team.task_manager.service.task.TaskService;
+import com.team.task_manager.service.user.UserService;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,13 +16,26 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class StatisticsService {
     private final TaskService taskService;
+    private final UserService userService;
+
+    @Transactional(readOnly = true)
+    public AdminStatisticsDto getGeneralStatistics() {
+        return new AdminStatisticsDto(
+                userService.count(),
+                calculate(taskService.findAll())
+        );
+    }
 
     @Transactional(readOnly = true)
     public TaskStatisticsDto getStatistics(
             Long userId
     ) {
-        List<TaskDto> tasks = taskService.findAll(userId);
+        return calculate(taskService.findAll(userId));
+    }
 
+    private TaskStatisticsDto calculate(
+            List<TaskDto> tasks
+    ) {
         long planned = 0;
         long started = 0;
         long completed = 0;

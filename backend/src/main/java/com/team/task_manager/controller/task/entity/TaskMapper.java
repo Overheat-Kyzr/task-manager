@@ -3,7 +3,9 @@ package com.team.task_manager.controller.task.entity;
 import com.team.task_manager.controller.entity.response.AlgorithmResponse;
 import com.team.task_manager.controller.tag.entity.response.TagResponse;
 import com.team.task_manager.controller.task.entity.request.CreateTaskRequest;
+import com.team.task_manager.controller.task.entity.request.CreateAdminTaskRequest;
 import com.team.task_manager.controller.task.entity.request.UpdateTaskRequest;
+import com.team.task_manager.controller.task.entity.request.TaskListRequest;
 import com.team.task_manager.controller.task.entity.response.TaskDependencyResponse;
 import com.team.task_manager.controller.task.entity.response.TaskDetailsResponse;
 import com.team.task_manager.controller.task.entity.response.TaskListItemResponse;
@@ -14,11 +16,36 @@ import com.team.task_manager.repository.task.entity.TaskDto;
 import com.team.task_manager.repository.task.entity.TaskMemberDto;
 import com.team.task_manager.repository.task.entity.TaskUpdateDto;
 import com.team.task_manager.service.algorithm.AlgorithmResult;
+import com.team.task_manager.service.task.entity.filter.TaskFilterCriteria;
 import java.util.List;
 import org.springframework.stereotype.Component;
 
 @Component
 public class TaskMapper {
+
+    public TaskFilterCriteria toFilterCriteria(
+            TaskListRequest request
+    ) {
+        return new TaskFilterCriteria(
+                toDatabaseStatus(request.status()),
+                request.priority(),
+                request.deadlineFrom(),
+                request.deadlineTo()
+        );
+    }
+
+    public TaskDto toCreateDto(
+            CreateAdminTaskRequest request
+    ) {
+        return toCreateDto(
+                new CreateTaskRequest(
+                        request.name(),
+                        request.description(),
+                        request.priority(),
+                        request.deadline()
+                )
+        );
+    }
 
     public AlgorithmResponse<List<TaskListItemResponse>> toListResponse(
             AlgorithmResult<List<TaskDto>> result

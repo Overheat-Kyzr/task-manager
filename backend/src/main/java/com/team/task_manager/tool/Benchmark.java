@@ -1,4 +1,4 @@
-package com.team.task_manager.benchmark;
+package com.team.task_manager.tool;
 
 import com.team.task_manager.repository.task.entity.TaskDto;
 import com.team.task_manager.service.task.TaskSorter;

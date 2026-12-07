@@ -1,9 +1,14 @@
 package com.team.task_manager.repository.user;
 
 import com.team.task_manager.repository.user.entity.UserDto;
+import java.util.List;
 import java.util.Optional;
 
 public interface UserRepository {
+    long count();
+
+    List<UserDto> findAll();
+
     Optional<UserDto> findById(
             Long userId
     );
@@ -15,5 +20,9 @@ public interface UserRepository {
     UserDto create(
             String username,
             String passwordHash
+    );
+
+    void deleteById(
+            Long userId
     );
 }

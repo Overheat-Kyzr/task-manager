@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.team.task_manager.controller.error.GlobalExceptionHandler;
+import com.team.task_manager.repository.user.entity.UserRole;
 import com.team.task_manager.service.security.entity.AuthenticatedUser;
 import com.team.task_manager.service.statistics.StatisticsService;
 import com.team.task_manager.service.statistics.entity.TaskStatisticsDto;
@@ -37,7 +38,8 @@ class StatisticsControllerTest {
 
         AuthenticatedUser principal = new AuthenticatedUser(
                 USER_ID,
-                "egor"
+                "egor",
+                UserRole.USER
         );
         SecurityContextHolder.getContext()
                 .setAuthentication(

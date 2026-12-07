@@ -14,11 +14,12 @@ import com.team.task_manager.controller.error.exception.task.TaskMemberAlreadyEx
 import com.team.task_manager.controller.error.exception.task.TaskMemberNotFoundException;
 import com.team.task_manager.controller.error.exception.user.UserNotFoundException;
 import com.team.task_manager.jooq.generated.enums.TaskMemberRole;
+import com.team.task_manager.repository.user.entity.UserRole;
 import com.team.task_manager.repository.task.TaskRepository;
 import com.team.task_manager.repository.task.entity.TaskDto;
 import com.team.task_manager.repository.task.entity.TaskMemberDto;
 import com.team.task_manager.repository.task.member.TaskMemberRepository;
-import com.team.task_manager.repository.user.UserRepository;
+import com.team.task_manager.service.user.UserService;
 import com.team.task_manager.repository.user.entity.UserDto;
 import java.util.List;
 import java.util.Optional;
@@ -29,22 +30,38 @@ class TaskMemberServiceTest {
     private static final Long TASK_ID = 20L;
     private static final Long OWNER_ID = 10L;
     private static final Long MEMBER_ID = 30L;
+    private static final UserDto OWNER = new UserDto(
+            OWNER_ID,
+            "egor",
+            "hash",
+            UserRole.USER,
+            null
+    );
+    private static final UserDto MEMBER = new UserDto(
+            MEMBER_ID,
+            "stepa",
+            "hash",
+            UserRole.USER,
+            null
+    );
 
     private TaskRepository taskRepository;
     private TaskMemberRepository taskMemberRepository;
-    private UserRepository userRepository;
+    private UserService userService;
     private TaskMemberService service;
 
     @BeforeEach
     void setUp() {
         taskRepository = mock(TaskRepository.class);
         taskMemberRepository = mock(TaskMemberRepository.class);
-        userRepository = mock(UserRepository.class);
+        userService = mock(UserService.class);
         service = new TaskMemberService(
                 taskRepository,
                 taskMemberRepository,
-                userRepository
+                userService
         );
+        when(userService.findById(OWNER_ID)).thenReturn(OWNER);
+        when(userService.findById(MEMBER_ID)).thenReturn(MEMBER);
         when(taskRepository.findById(TASK_ID)).thenReturn(Optional.of(task()));
     }
 
@@ -80,9 +97,10 @@ class TaskMemberServiceTest {
                 MEMBER_ID,
                 "stepa",
                 "hash",
+                UserRole.USER,
                 null
         );
-        when(userRepository.findById(MEMBER_ID)).thenReturn(Optional.of(member));
+        when(userService.findById(MEMBER_ID)).thenReturn(member);
 
         service.add(TASK_ID, MEMBER_ID, TaskMemberRole.editor, OWNER_ID);
 
@@ -93,6 +111,7 @@ class TaskMemberServiceTest {
     @Test
     void rejectsMissingUser() {
         allowOwner();
+        when(userService.findById(MEMBER_ID)).thenThrow(new UserNotFoundException(MEMBER_ID));
 
         assertThrows(
                 UserNotFoundException.class,
@@ -108,9 +127,10 @@ class TaskMemberServiceTest {
                 MEMBER_ID,
                 "stepa",
                 "hash",
+                UserRole.USER,
                 null
         );
-        when(userRepository.findById(MEMBER_ID)).thenReturn(Optional.of(member));
+        when(userService.findById(MEMBER_ID)).thenReturn(member);
         when(taskMemberRepository.findRole(TASK_ID, MEMBER_ID))
                 .thenReturn(Optional.of(TaskMemberRole.viewer));
 
@@ -129,7 +149,7 @@ class TaskMemberServiceTest {
                 InvalidTaskMemberRoleException.class,
                 () -> service.add(TASK_ID, MEMBER_ID, TaskMemberRole.owner, OWNER_ID)
         );
-        verify(userRepository, never()).findById(MEMBER_ID);
+        verify(userService, never()).findById(MEMBER_ID);
     }
 
     // Проверяет запрет удаления участников редактором

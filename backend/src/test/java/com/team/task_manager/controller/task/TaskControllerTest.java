@@ -24,10 +24,10 @@ import com.team.task_manager.repository.task.entity.TaskDto;
 import com.team.task_manager.repository.task.entity.TaskMemberDto;
 import com.team.task_manager.service.algorithm.AlgorithmResult;
 import com.team.task_manager.service.security.entity.AuthenticatedUser;
+import com.team.task_manager.repository.user.entity.UserRole;
 import com.team.task_manager.service.task.TaskMemberService;
 import com.team.task_manager.service.task.TaskService;
 import com.team.task_manager.service.task.entity.filter.TaskFilterCriteria;
-import com.team.task_manager.service.task.entity.sort.SortAlgorithm;
 import com.team.task_manager.service.task.entity.sort.SortDirection;
 import com.team.task_manager.service.task.entity.sort.TaskSortField;
 import com.team.task_manager.service.task.entity.sort.TopNAlgorithm;
@@ -35,6 +35,8 @@ import java.time.OffsetDateTime;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -75,7 +77,8 @@ class TaskControllerTest {
 
         AuthenticatedUser principal = new AuthenticatedUser(
                 USER_ID,
-                "egor"
+                "egor",
+                UserRole.USER
         );
         SecurityContextHolder.getContext()
                 .setAuthentication(
@@ -138,30 +141,32 @@ class TaskControllerTest {
         verifyNoInteractions(taskService);
     }
 
-    // Проверяет отсутствие заданного поля сортировки при запросе без параметров
-    @Test
-    void doesNotRequestSortingWhenSortFieldIsMissing() throws Exception {
+    // Проверяет отсутствие сортировки и стандартные значения параметров
+    @ParameterizedTest
+    @ValueSource(
+            strings = {"/tasks", "/tasks?direction=&algorithm=", "/tasks?algorithm=QUICK",
+                    "/tasks?algorithm=UNKNOWN"}
+    )
+    void doesNotRequestSortingWhenSortFieldIsMissing(
+            String url
+    ) throws Exception {
         TaskFilterCriteria emptyFilter = new TaskFilterCriteria(
                 null,
                 null,
                 null,
                 null
         );
-        when(
-                taskService
-                        .findAll(USER_ID, emptyFilter, null, SortDirection.ASC, SortAlgorithm.MERGE)
-        ).thenReturn(
+        when(taskService.findAll(USER_ID, emptyFilter, null, SortDirection.ASC)).thenReturn(
                 new AlgorithmResult<>(
                         java.util.List.of(),
                         0
                 )
         );
 
-        mockMvc.perform(get("/tasks"))
+        mockMvc.perform(get(url))
                 .andExpect(status().isOk());
 
-        verify(taskService)
-                .findAll(USER_ID, emptyFilter, null, SortDirection.ASC, SortAlgorithm.MERGE);
+        verify(taskService).findAll(USER_ID, emptyFilter, null, SortDirection.ASC);
     }
 
     // Проверяет передачу фильтров и сортировки из запроса в сервис
@@ -177,7 +182,7 @@ class TaskControllerTest {
                                 3,
                                 deadlineFrom,
                                 deadlineTo
-                        ), TaskSortField.DEADLINE, SortDirection.DESC, SortAlgorithm.QUICK
+                        ), TaskSortField.DEADLINE, SortDirection.DESC
                 )
         ).thenReturn(
                 new AlgorithmResult<>(
@@ -203,7 +208,7 @@ class TaskControllerTest {
                         3,
                         deadlineFrom,
                         deadlineTo
-                ), TaskSortField.DEADLINE, SortDirection.DESC, SortAlgorithm.QUICK
+                ), TaskSortField.DEADLINE, SortDirection.DESC
         );
     }
 
@@ -439,7 +444,7 @@ class TaskControllerTest {
                 null,
                 null
         );
-        when(taskService.findAll(eq(USER_ID), any(), any(), any(), any())).thenReturn(
+        when(taskService.findAll(eq(USER_ID), any(), any(), any())).thenReturn(
                 new AlgorithmResult<>(
                         java.util.List.of(task),
                         1.42

@@ -1,10 +1,10 @@
 package com.team.task_manager.controller.task;
 
 import com.team.task_manager.controller.entity.response.AlgorithmResponse;
-import com.team.task_manager.controller.task.entity.TaskApiStatus;
 import com.team.task_manager.controller.task.entity.TaskMapper;
 import com.team.task_manager.controller.task.entity.request.AddTaskMemberRequest;
 import com.team.task_manager.controller.task.entity.request.CreateTaskRequest;
+import com.team.task_manager.controller.task.entity.request.TaskListRequest;
 import com.team.task_manager.controller.task.entity.request.UpdateTaskMemberRoleRequest;
 import com.team.task_manager.controller.task.entity.request.UpdateTaskRequest;
 import com.team.task_manager.controller.task.entity.response.TaskDetailsResponse;
@@ -13,24 +13,18 @@ import com.team.task_manager.controller.task.entity.response.TaskMemberResponse;
 import com.team.task_manager.service.security.entity.AuthenticatedUser;
 import com.team.task_manager.service.task.TaskMemberService;
 import com.team.task_manager.service.task.TaskService;
-import com.team.task_manager.service.task.entity.filter.TaskFilterCriteria;
-import com.team.task_manager.service.task.entity.sort.SortAlgorithm;
-import com.team.task_manager.service.task.entity.sort.SortDirection;
-import com.team.task_manager.service.task.entity.sort.TaskSortField;
 import com.team.task_manager.service.task.entity.sort.TopNAlgorithm;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
-import java.time.OffsetDateTime;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -73,39 +67,14 @@ public class TaskController {
     public AlgorithmResponse<List<TaskListItemResponse>> findAll(
             @AuthenticationPrincipal
             AuthenticatedUser user,
-            @RequestParam(required = false)
-            TaskApiStatus status,
-            @RequestParam(required = false)
-            @Min(
-                    value = 0,
-                    message = "Приоритет должен быть от 0 до 10"
-            )
-            @Max(
-                    value = 10,
-                    message = "Приоритет должен быть от 0 до 10"
-            )
-            Integer priority,
-            @RequestParam(required = false)
-            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
-            OffsetDateTime deadlineFrom,
-            @RequestParam(required = false)
-            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
-            OffsetDateTime deadlineTo,
-            @RequestParam(required = false)
-            TaskSortField sortBy,
-            @RequestParam(defaultValue = "ASC")
-            SortDirection direction,
-            @RequestParam(defaultValue = "MERGE")
-            SortAlgorithm algorithm
+            @Valid
+            @ModelAttribute
+            TaskListRequest request
     ) {
         return taskMapper.toListResponse(
                 taskService.findAll(
-                        user.id(), new TaskFilterCriteria(
-                                taskMapper.toDatabaseStatus(status),
-                                priority,
-                                deadlineFrom,
-                                deadlineTo
-                        ), sortBy, direction, algorithm
+                        user.id(), taskMapper.toFilterCriteria(request), request.sortBy(),
+                        request.direction()
                 )
         );
     }

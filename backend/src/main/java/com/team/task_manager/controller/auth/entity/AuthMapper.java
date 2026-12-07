@@ -23,7 +23,8 @@ public class AuthMapper {
     ) {
         return new UserResponse(
                 user.id(),
-                user.username()
+                user.username(),
+                user.role()
         );
     }
 }

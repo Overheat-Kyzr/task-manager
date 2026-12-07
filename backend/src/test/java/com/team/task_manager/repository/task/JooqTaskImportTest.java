@@ -7,8 +7,8 @@ import static org.mockito.Mockito.mock;
 import com.team.task_manager.jooq.generated.enums.TaskStatus;
 import com.team.task_manager.repository.task.entity.TaskDto;
 import com.team.task_manager.repository.task.member.JooqTaskMemberRepository;
-import com.team.task_manager.repository.user.UserRepository;
 import com.team.task_manager.service.tag.TagService;
+import com.team.task_manager.service.user.UserService;
 import com.team.task_manager.service.task.*;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -121,14 +121,15 @@ class JooqTaskImportTest {
         var members = new TaskMemberService(
                 repository,
                 new JooqTaskMemberRepository(dsl),
-                mock(UserRepository.class)
+                mock(UserService.class)
         );
         return new TaskService(
                 repository,
                 mock(TagService.class),
                 members,
                 new TaskFilter(),
-                new TaskSorter()
+                new TaskSorter(),
+                mock(UserService.class)
         );
     }
 }

@@ -892,6 +892,40 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
   /tags:
+    post:
+      summary: Создать личный тег
+      description: |
+        Создаёт личный тег текущего пользователя, в том числе если он администратор.
+        Владелец берётся из сессии, выбрать другого владельца или создать общий тег нельзя.
+        Название обязательно, от 1 до 50 символов. Пробелы по краям удаляются перед сохранением.
+        У одного владельца нельзя создать дубли без учёта регистра и пробелов по краям.
+        Совпадение с названием общего тега или тега другого пользователя разрешено.
+        Тег не виден другим пользователям, пока не назначен доступной им совместной задаче.
+        Администратору тег доступен в полном каталоге GET /admin/tags.
+      operationId: createTag
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTagRequest'
+      responses:
+        '201':
+          description: Личный тег создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tag'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: Личный тег с таким названием уже существует (TAG_ALREADY_EXISTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     get:
       summary: Получить список тегов
       description: |
@@ -1115,6 +1149,17 @@ components:
         enum: [QUICK, INSERTION, MERGE]
         default: MERGE
   schemas:
+    CreateTagRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: Непустое название тега; пробелы по краям удаляются перед сохранением
+          example: Курсовая
     Tag:
       type: object
       additionalProperties: false

@@ -39,6 +39,45 @@ class TagRepositoryTest {
     @Autowired
     private DSLContext dsl;
 
+    // Проверяет сохранение владельца, защиту от дублей и совпадения у разных
+    // владельцев
+    @Test
+    void createsPersonalTagsWithoutDuplicates() {
+        Long userId = createUser();
+        Long otherUserId = createUser();
+        TagDto tag = tagRepository.create("Работа", userId)
+                .orElseThrow();
+
+        TagWithOwnerDto saved = tagRepository.findById(tag.id())
+                .orElseThrow();
+        assertEquals("Работа", saved.name());
+        assertEquals(userId, saved.ownerUserId());
+        for (String duplicate : List.of("Работа", "работа", "  Работа  ")) {
+            assertTrue(
+                    tagRepository.create(duplicate, userId)
+                            .isEmpty()
+            );
+        }
+        assertEquals(
+                1, tagRepository.findAll(userId)
+                        .stream()
+                        .filter(item -> userId.equals(item.ownerUserId()))
+                        .count()
+        );
+
+        TagDto otherTag = tagRepository.create("Работа", otherUserId)
+                .orElseThrow();
+        assertFalse(
+                tag.id()
+                        .equals(otherTag.id())
+        );
+        assertEquals(
+                otherUserId, tagRepository.findById(otherTag.id())
+                        .orElseThrow()
+                        .ownerUserId()
+        );
+    }
+
     // Проверяет, что теги из миграции остаются общими
     @Test
     void returnsDefaultTags() {

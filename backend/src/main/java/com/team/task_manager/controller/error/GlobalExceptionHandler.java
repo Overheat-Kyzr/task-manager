@@ -8,6 +8,7 @@ import com.team.task_manager.controller.error.exception.sort.EmptyTaskListExcept
 import com.team.task_manager.controller.error.exception.sort.NullComparatorException;
 import com.team.task_manager.controller.error.exception.sort.UnsupportedSortAlgorithmException;
 import com.team.task_manager.controller.error.exception.tag.TagAccessDeniedException;
+import com.team.task_manager.controller.error.exception.tag.TagAlreadyExistsException;
 import com.team.task_manager.controller.error.exception.tag.TagNotFoundException;
 import com.team.task_manager.controller.error.exception.tag.TaskTagAlreadyExistsException;
 import com.team.task_manager.controller.error.exception.task.InvalidTaskFilterException;
@@ -266,6 +267,16 @@ public class GlobalExceptionHandler {
                 HttpStatus.NOT_FOUND.value(),
                 "TAG_NOT_FOUND",
                 "Тег не найден"
+        );
+    }
+
+    @ExceptionHandler(TagAlreadyExistsException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public ErrorResponse handleTagAlreadyExists() {
+        return new ErrorResponse(
+                HttpStatus.CONFLICT.value(),
+                "TAG_ALREADY_EXISTS",
+                "Личный тег с таким названием уже существует"
         );
     }
 

@@ -2,8 +2,10 @@ package com.team.task_manager.service.tag;
 
 import com.team.task_manager.controller.error.exception.tag.TagAccessDeniedException;
 import com.team.task_manager.controller.error.exception.tag.TagNotFoundException;
+import com.team.task_manager.controller.error.exception.tag.TagAlreadyExistsException;
 import com.team.task_manager.repository.tag.TagRepository;
 import com.team.task_manager.repository.tag.entity.TagWithOwnerDto;
+import com.team.task_manager.repository.tag.entity.TagDto;
 import com.team.task_manager.repository.user.entity.UserDto;
 import com.team.task_manager.repository.user.entity.UserRole;
 import com.team.task_manager.service.tag.entity.TagScope;
@@ -18,6 +20,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class TagService {
     private final TagRepository tagRepository;
     private final UserService userService;
+
+    @Transactional
+    public TagDto create(
+            String name,
+            Long userId
+    ) {
+        return tagRepository.create(name.trim(), userId)
+                .orElseThrow(TagAlreadyExistsException::new);
+    }
 
     @Transactional(readOnly = true)
     public List<TagWithOwnerDto> findAll() {

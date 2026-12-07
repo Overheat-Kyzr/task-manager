@@ -5,8 +5,10 @@ import static org.mockito.Mockito.*;
 
 import com.team.task_manager.controller.error.exception.tag.TagAccessDeniedException;
 import com.team.task_manager.controller.error.exception.tag.TagNotFoundException;
+import com.team.task_manager.controller.error.exception.tag.TagAlreadyExistsException;
 import com.team.task_manager.repository.tag.TagRepository;
 import com.team.task_manager.repository.tag.entity.TagWithOwnerDto;
+import com.team.task_manager.repository.tag.entity.TagDto;
 import com.team.task_manager.repository.user.entity.UserDto;
 import com.team.task_manager.repository.user.entity.UserRole;
 import com.team.task_manager.service.tag.entity.TagScope;
@@ -38,6 +40,27 @@ class TagServiceTest {
                         null
                 )
         );
+    }
+
+    // Проверяет создание личного тега с удалением пробелов по краям названия
+    @Test
+    void createsPersonalTag() {
+        TagDto tag = new TagDto(
+                1L,
+                "Курсовая"
+        );
+        when(repository.create("Курсовая", 7L)).thenReturn(Optional.of(tag));
+
+        assertEquals(tag, service.create("  Курсовая  ", 7L));
+        verify(repository).create("Курсовая", 7L);
+    }
+
+    // Проверяет ошибку при конфликте названия личного тега
+    @Test
+    void rejectsDuplicatePersonalTag() {
+        when(repository.create("Курсовая", 7L)).thenReturn(Optional.empty());
+
+        assertThrows(TagAlreadyExistsException.class, () -> service.create("Курсовая", 7L));
     }
 
     // Проверяет получение тегов для назначения от имени текущего пользователя

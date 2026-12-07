@@ -5,11 +5,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.team.task_manager.controller.tag.entity.TagMapper;
 import com.team.task_manager.controller.error.GlobalExceptionHandler;
+import com.team.task_manager.controller.error.exception.tag.TagAlreadyExistsException;
+import com.team.task_manager.repository.tag.entity.TagDto;
 import com.team.task_manager.repository.tag.entity.TagWithOwnerDto;
 import com.team.task_manager.repository.user.entity.UserRole;
 import com.team.task_manager.service.security.entity.AuthenticatedUser;
@@ -21,6 +24,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
@@ -56,6 +60,63 @@ class TagControllerTest {
     @AfterEach
     void tearDown() {
         SecurityContextHolder.clearContext();
+    }
+
+    // Проверяет создание тега текущему пользователю и ответ без данных владельца
+    @Test
+    void createsTagForCurrentUser() throws Exception {
+        String name = "Т".repeat(50);
+        when(service.create(name, 7L)).thenReturn(
+                new TagDto(
+                        9L,
+                        name
+                )
+        );
+
+        mockMvc.perform(
+                post("/tags").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"%s\"}".formatted(name))
+        )
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(9))
+                .andExpect(jsonPath("$.name").value(name))
+                .andExpect(jsonPath("$.ownerUserId").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.ownerUsername").doesNotHaveJsonPath());
+
+        verify(service).create(name, 7L);
+    }
+
+    // Проверяет обязательное, непустое название и ограничение длины тега
+    @ParameterizedTest
+    @ValueSource(
+            strings = {"{}", "{\"name\":null}", "{\"name\":\"\"}", "{\"name\":\"   \"}",
+                    "{\"name\":\"123456789012345678901234567890123456789012345678901\"}"}
+    )
+    void rejectsInvalidTagName(
+            String body
+    ) throws Exception {
+        mockMvc.perform(
+                post("/tags").contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+        )
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.fieldErrors.name").isString());
+
+        verifyNoInteractions(service);
+    }
+
+    // Проверяет ответ 409 при повторном создании личного тега
+    @Test
+    void rejectsDuplicateTag() throws Exception {
+        when(service.create("Курсовая", 7L)).thenThrow(new TagAlreadyExistsException());
+
+        mockMvc.perform(
+                post("/tags").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Курсовая\"}")
+        )
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("TAG_ALREADY_EXISTS"));
     }
 
     // Проверяет общие и свои теги при явном ASSIGNABLE и без параметра scope

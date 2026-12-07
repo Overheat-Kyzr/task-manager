@@ -7,6 +7,7 @@ import static com.team.task_manager.jooq.generated.Tables.USERS;
 import static org.jooq.Records.mapping;
 
 import com.team.task_manager.repository.tag.entity.TagWithOwnerDto;
+import com.team.task_manager.repository.tag.entity.TagDto;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +18,19 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor
 public class JooqTagRepository implements TagRepository {
     private final DSLContext dsl;
+
+    @Override
+    public Optional<TagDto> create(
+            String name,
+            Long ownerUserId
+    ) {
+        return dsl.insertInto(TAGS)
+                .set(TAGS.NAME, name)
+                .set(TAGS.OWNER_USER_ID, ownerUserId)
+                .onConflictDoNothing()
+                .returningResult(TAGS.ID, TAGS.NAME)
+                .fetchOptional(mapping(TagDto::new));
+    }
 
     @Override
     public List<TagWithOwnerDto> findAll() {

@@ -1,10 +1,16 @@
 package com.team.task_manager.repository.tag;
 
 import com.team.task_manager.repository.tag.entity.TagWithOwnerDto;
+import com.team.task_manager.repository.tag.entity.TagDto;
 import java.util.List;
 import java.util.Optional;
 
 public interface TagRepository {
+    Optional<TagDto> create(
+            String name,
+            Long ownerUserId
+    );
+
     List<TagWithOwnerDto> findAll();
 
     List<TagWithOwnerDto> findAll(

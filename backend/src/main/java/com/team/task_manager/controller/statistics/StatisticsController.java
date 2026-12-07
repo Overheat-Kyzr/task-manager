@@ -22,12 +22,6 @@ public class StatisticsController {
             AuthenticatedUser user
     ) {
         TaskStatisticsDto statistics = statisticsService.getStatistics(user.id());
-        return new TaskStatisticsResponse(
-                statistics.total(),
-                statistics.completed(),
-                statistics.started(),
-                statistics.planned(),
-                statistics.priorityDistribution()
-        );
+        return new TaskStatisticsResponse(statistics);
     }
 }

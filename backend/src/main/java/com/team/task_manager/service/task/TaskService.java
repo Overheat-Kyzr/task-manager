@@ -51,6 +51,11 @@ public class TaskService {
     private final UserService userService;
 
     @Transactional(readOnly = true)
+    public List<TaskDto> findAll() {
+        return taskRepository.findAll();
+    }
+
+    @Transactional(readOnly = true)
     public List<TaskDto> findAll(
             Long userId
     ) {

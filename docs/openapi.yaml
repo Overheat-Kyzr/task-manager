@@ -525,6 +525,26 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /admin/statistics:
+    get:
+      summary: Получить общую статистику приложения
+      description: >-
+        Доступно только администратору. Возвращает число всех пользователей,
+        включая администраторов, и статистику по всем задачам независимо от
+        участия текущего пользователя. Совместные задачи учитываются один раз.
+        Для отсутствующих приоритетов от 0 до 10 возвращается 0.
+      operationId: getAdminStatistics
+      responses:
+        '200':
+          description: Общая статистика пользователей и задач
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminStatistics'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /statistics/task:
     get:
       summary: Получить статистику по задачам
@@ -1129,6 +1149,19 @@ components:
           example: Спроектировать базу данных
         status:
           $ref: '#/components/schemas/TaskStatus'
+    AdminStatistics:
+      type: object
+      additionalProperties: false
+      required: [users, tasks]
+      properties:
+        users:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Число всех пользователей, включая администраторов
+          example: 3
+        tasks:
+          $ref: '#/components/schemas/TaskStatistics'
     TaskStatistics:
       type: object
       additionalProperties: false

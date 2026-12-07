@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Optional;
 
 public interface UserRepository {
+    long count();
+
     List<UserDto> findAll();
 
     Optional<UserDto> findById(

@@ -17,6 +17,11 @@ public class UserService {
     private final AuthService authService;
 
     @Transactional(readOnly = true)
+    public long count() {
+        return userRepository.count();
+    }
+
+    @Transactional(readOnly = true)
     public List<UserDto> findAll() {
         return userRepository.findAll();
     }

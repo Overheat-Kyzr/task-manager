@@ -26,6 +26,14 @@ class UserRepositoryTest {
     @Autowired
     private DSLContext dsl;
 
+    // Проверяет количество пользователей в пустой БД и после создания аккаунта
+    @Test
+    void countsUsers() {
+        assertEquals(0, repository.count());
+        repository.create("count-" + UUID.randomUUID(), "test-hash");
+        assertEquals(1, repository.count());
+    }
+
     // Проверяет сохранение пользователя и получение по ID
     @Test
     void createsAndFindsUserById() {

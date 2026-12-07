@@ -10,12 +10,24 @@ import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jooq.DSLContext;
+import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
 
 @Repository
 @RequiredArgsConstructor
 public class JooqUserRepository implements UserRepository {
     private final DSLContext dsl;
+
+    @Override
+    public long count() {
+        return dsl.select(
+                DSL.count()
+                        .cast(Long.class)
+        )
+                .from(USERS)
+                .fetchSingle()
+                .value1();
+    }
 
     @Override
     public List<UserDto> findAll() {

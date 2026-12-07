@@ -4,7 +4,6 @@ import static com.team.task_manager.jooq.generated.Tables.TAGS;
 import static com.team.task_manager.jooq.generated.Tables.TASK_MEMBERS;
 import static com.team.task_manager.jooq.generated.Tables.TASK_TAGS;
 import static com.team.task_manager.jooq.generated.Tables.USERS;
-import static org.jooq.Records.mapping;
 
 import com.team.task_manager.repository.tag.entity.TagWithOwnerDto;
 import com.team.task_manager.repository.tag.entity.TagDto;
@@ -12,6 +11,7 @@ import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jooq.DSLContext;
+import org.jooq.Record;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -29,7 +29,7 @@ public class JooqTagRepository implements TagRepository {
                 .set(TAGS.OWNER_USER_ID, ownerUserId)
                 .onConflictDoNothing()
                 .returningResult(TAGS.ID, TAGS.NAME)
-                .fetchOptional(mapping(TagDto::new));
+                .fetchOptional(JooqTagRepository::toDto);
     }
 
     @Override
@@ -59,7 +59,7 @@ public class JooqTagRepository implements TagRepository {
                 .leftJoin(USERS)
                 .on(USERS.ID.eq(TAGS.OWNER_USER_ID))
                 .orderBy(TAGS.ID)
-                .fetch(mapping(TagWithOwnerDto::new));
+                .fetch(JooqTagRepository::toWithOwnerDto);
     }
 
     @Override
@@ -73,7 +73,7 @@ public class JooqTagRepository implements TagRepository {
                 .where(TAGS.OWNER_USER_ID.isNull())
                 .or(TAGS.OWNER_USER_ID.eq(userId))
                 .orderBy(TAGS.ID)
-                .fetch(mapping(TagWithOwnerDto::new));
+                .fetch(JooqTagRepository::toWithOwnerDto);
     }
 
     @Override
@@ -95,7 +95,7 @@ public class JooqTagRepository implements TagRepository {
                                 .and(TASK_MEMBERS.USER_ID.eq(userId))
                 )
                 .orderBy(TAGS.ID)
-                .fetch(mapping(TagWithOwnerDto::new));
+                .fetch(JooqTagRepository::toWithOwnerDto);
     }
 
     @Override
@@ -118,6 +118,26 @@ public class JooqTagRepository implements TagRepository {
                 .leftJoin(USERS)
                 .on(USERS.ID.eq(TAGS.OWNER_USER_ID))
                 .where(TAGS.ID.eq(tagId))
-                .fetchOptional(mapping(TagWithOwnerDto::new));
+                .fetchOptional(JooqTagRepository::toWithOwnerDto);
+    }
+
+    private static TagDto toDto(
+            Record record
+    ) {
+        return new TagDto(
+                record.get(TAGS.ID),
+                record.get(TAGS.NAME)
+        );
+    }
+
+    private static TagWithOwnerDto toWithOwnerDto(
+            Record record
+    ) {
+        return new TagWithOwnerDto(
+                record.get(TAGS.ID),
+                record.get(TAGS.NAME),
+                record.get(TAGS.OWNER_USER_ID),
+                record.get(USERS.USERNAME)
+        );
     }
 }

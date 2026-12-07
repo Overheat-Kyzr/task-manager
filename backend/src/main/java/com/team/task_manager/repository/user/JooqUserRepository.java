@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jooq.DSLContext;
+import org.jooq.Record;
 import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
 
@@ -79,17 +80,17 @@ public class JooqUserRepository implements UserRepository {
     }
 
     private static UserDto toDto(
-            UsersRecord user
+            Record record
     ) {
         return new UserDto(
-                user.getId(),
-                user.getUsername(),
-                user.getPasswordHash(),
+                record.get(USERS.ID),
+                record.get(USERS.USERNAME),
+                record.get(USERS.PASSWORD_HASH),
                 UserRole.valueOf(
-                        user.getRole()
+                        record.get(USERS.ROLE)
                                 .getLiteral()
                 ),
-                user.getCreatedAt()
+                record.get(USERS.CREATED_AT)
         );
     }
 }

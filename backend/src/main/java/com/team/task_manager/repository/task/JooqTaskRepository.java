@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jooq.DSLContext;
+import org.jooq.Record;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -41,7 +42,7 @@ public class JooqTaskRepository implements TaskRepository {
                 .join(TASK_MEMBERS)
                 .on(TASK_MEMBERS.TASK_ID.eq(TASKS.ID))
                 .where(TASK_MEMBERS.USER_ID.eq(userId))
-                .fetch(record -> toDto(record.into(TASKS)));
+                .fetch(JooqTaskRepository::toDto);
 
         return withRelations(tasks);
     }
@@ -53,7 +54,7 @@ public class JooqTaskRepository implements TaskRepository {
         return dsl.select(TASKS.fields())
                 .from(TASKS)
                 .where(TASKS.ID.eq(taskId))
-                .fetchOptional(record -> toDto(record.into(TASKS)))
+                .fetchOptional(JooqTaskRepository::toDto)
                 .map(task -> withRelations(List.of(task)).getFirst());
     }
 
@@ -331,18 +332,18 @@ public class JooqTaskRepository implements TaskRepository {
     }
 
     private static TaskDto toDto(
-            TasksRecord record
+            Record record
     ) {
         return new TaskDto(
-                record.getId(),
-                record.getCreatedByUserId(),
-                record.getName(),
-                record.getDescription(),
-                record.getPriority(),
-                record.getStatus(),
-                record.getDeadline(),
-                record.getCreatedAt(),
-                record.getUpdatedAt()
+                record.get(TASKS.ID),
+                record.get(TASKS.CREATED_BY_USER_ID),
+                record.get(TASKS.NAME),
+                record.get(TASKS.DESCRIPTION),
+                record.get(TASKS.PRIORITY),
+                record.get(TASKS.STATUS),
+                record.get(TASKS.DEADLINE),
+                record.get(TASKS.CREATED_AT),
+                record.get(TASKS.UPDATED_AT)
         );
     }
 }

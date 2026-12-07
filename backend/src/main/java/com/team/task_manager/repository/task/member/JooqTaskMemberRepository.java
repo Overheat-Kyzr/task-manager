@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jooq.DSLContext;
+import org.jooq.Record;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -42,14 +43,7 @@ public class JooqTaskMemberRepository implements TaskMemberRepository {
                 .on(USERS.ID.eq(TASK_MEMBERS.USER_ID))
                 .where(TASK_MEMBERS.TASK_ID.eq(taskId))
                 .orderBy(TASK_MEMBERS.ADDED_AT, TASK_MEMBERS.USER_ID)
-                .fetch(
-                        record -> new TaskMemberDto(
-                                record.get(TASK_MEMBERS.TASK_ID),
-                                record.get(TASK_MEMBERS.USER_ID),
-                                record.get(USERS.USERNAME),
-                                record.get(TASK_MEMBERS.ROLE)
-                        )
-                );
+                .fetch(JooqTaskMemberRepository::toDto);
     }
 
     @Override
@@ -104,5 +98,16 @@ public class JooqTaskMemberRepository implements TaskMemberRepository {
                 .where(TASK_MEMBERS.TASK_ID.eq(taskId))
                 .and(TASK_MEMBERS.USER_ID.eq(userId))
                 .execute() == 1;
+    }
+
+    private static TaskMemberDto toDto(
+            Record record
+    ) {
+        return new TaskMemberDto(
+                record.get(TASK_MEMBERS.TASK_ID),
+                record.get(TASK_MEMBERS.USER_ID),
+                record.get(USERS.USERNAME),
+                record.get(TASK_MEMBERS.ROLE)
+        );
     }
 }

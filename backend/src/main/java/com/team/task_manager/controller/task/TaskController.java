@@ -320,11 +320,10 @@ public class TaskController {
                     value = 1,
                     message = "N должно быть больше 0"
             )
-            int n,
-            @RequestParam(defaultValue = "BST")
-            TopNAlgorithm algorithm
+            int n
     ) {
-        return taskMapper.toListResponse(taskService.getTopNPriorityTasks(user.id(), n, algorithm));
+        return taskMapper
+                .toListResponse(taskService.getTopNPriorityTasks(user.id(), n, TopNAlgorithm.BST));
     }
 
     @GetMapping("/recommended")

@@ -11,6 +11,7 @@ import com.team.task_manager.service.task.TaskMemberService;
 import com.team.task_manager.service.task.TaskService;
 import com.team.task_manager.service.security.entity.AuthenticatedUser;
 import com.team.task_manager.service.task.entity.sort.SortAlgorithm;
+import com.team.task_manager.service.task.entity.sort.TopNAlgorithm;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import java.util.List;
@@ -61,6 +62,29 @@ public class AdminTaskController {
                         request.direction(), algorithm
                 )
         );
+    }
+
+    @GetMapping("/top-priority")
+    public AlgorithmResponse<List<TaskListItemResponse>> getTopNPriorityTasks(
+            @RequestParam(required = false)
+            @Min(
+                    value = 1,
+                    message = "Идентификатор пользователя должен быть положительным"
+            )
+            Long userId,
+            @RequestParam(defaultValue = "5")
+            @Min(
+                    value = 1,
+                    message = "N должно быть больше 0"
+            )
+            int n,
+            @RequestParam(defaultValue = "BST")
+            TopNAlgorithm algorithm,
+            @AuthenticationPrincipal
+            AuthenticatedUser user
+    ) {
+        return taskMapper
+                .toListResponse(taskService.getTopNPriorityTasks(user.id(), userId, n, algorithm));
     }
 
     @GetMapping("/{taskId}")

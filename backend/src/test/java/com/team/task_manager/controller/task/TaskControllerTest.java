@@ -97,13 +97,36 @@ class TaskControllerTest {
     void rejectsMalformedAndMissingRequestParametersWithoutCallingService() throws Exception {
         for (String url : new String[]{"/tasks?priority=abc", "/tasks?status=unknown",
                 "/tasks?deadlineFrom=xxx", "/tasks/abc", "/tasks/search",
-                "/tasks/top-priority?n=abc", "/tasks/top-priority?algorithm=unknown"}) {
+                "/tasks/top-priority?n=abc"}) {
             mockMvc.perform(get(url))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.status").value(400))
                     .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"));
         }
         verifyNoInteractions(taskService);
+    }
+
+    // Проверяет, что Top N всегда использует BST независимо от параметра algorithm
+    @ParameterizedTest
+    @ValueSource(
+            strings = {"/tasks/top-priority?n=3", "/tasks/top-priority?n=3&algorithm=QUICK",
+                    "/tasks/top-priority?n=3&algorithm=unknown"}
+    )
+    void alwaysUsesBstForTopN(
+            String url
+    ) throws Exception {
+        when(taskService.getTopNPriorityTasks(USER_ID, 3, TopNAlgorithm.BST)).thenReturn(
+                new AlgorithmResult<>(
+                        java.util.List.of(),
+                        0
+                )
+        );
+
+        mockMvc.perform(get(url))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result").isEmpty());
+
+        verify(taskService).getTopNPriorityTasks(USER_ID, 3, TopNAlgorithm.BST);
     }
 
     // Проверяет ответ 409 при завершении задачи с невыполненными зависимостями

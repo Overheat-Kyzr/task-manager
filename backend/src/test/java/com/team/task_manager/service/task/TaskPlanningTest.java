@@ -8,22 +8,29 @@ import com.team.task_manager.jooq.generated.enums.TaskStatus;
 import com.team.task_manager.repository.task.TaskRepository;
 import com.team.task_manager.repository.task.entity.TaskDependencyDto;
 import com.team.task_manager.repository.task.entity.TaskDto;
+import com.team.task_manager.repository.user.entity.UserDto;
+import com.team.task_manager.repository.user.entity.UserRole;
 import com.team.task_manager.service.tag.TagService;
 import com.team.task_manager.service.user.UserService;
 import com.team.task_manager.service.task.entity.sort.TopNAlgorithm;
+import com.team.task_manager.service.task.entity.sort.SortAlgorithm;
 import java.time.OffsetDateTime;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class TaskPlanningTest {
     private final TaskRepository repository = mock(TaskRepository.class);
+    private final UserService userService = mock(UserService.class);
+    private final TaskSorter taskSorter = spy(new TaskSorter());
     private final TaskService service = new TaskService(
             repository,
             mock(TagService.class),
             mock(TaskMemberService.class),
             new TaskFilter(),
-            new TaskSorter(),
-            mock(UserService.class)
+            taskSorter,
+            userService
     );
 
     // Проверяет выдачу N задач с наибольшим приоритетом
@@ -38,6 +45,58 @@ class TaskPlanningTest {
 
         assertEquals(List.of(high, medium), result.result());
         assertTrue(result.executionTimeMs() >= 0);
+    }
+
+    // Проверяет запуск выбранной администратором сортировки для Top N
+    @ParameterizedTest
+    @EnumSource(
+            value = TopNAlgorithm.class,
+            names = {"QUICK", "MERGE", "INSERTION"}
+    )
+    void adminTopNUsesSelectedSortAlgorithm(
+            TopNAlgorithm algorithm
+    ) {
+        when(userService.findById(10L)).thenReturn(
+                new UserDto(
+                        10L,
+                        "admin",
+                        "hash",
+                        UserRole.ADMIN,
+                        null
+                )
+        );
+        TaskDto low = task(1L, 1);
+        TaskDto high = task(2L, 10);
+        when(repository.findAll()).thenReturn(List.of(low, high));
+
+        var result = service.getTopNPriorityTasks(10L, null, 1, algorithm);
+
+        assertEquals(List.of(high), result.result());
+        verify(taskSorter).sort(anyList(), eq(SortAlgorithm.valueOf(algorithm.name())), any());
+        verify(repository, never()).findAllByUserId(any());
+    }
+
+    // Проверяет, что обычный пользователь получает только свои задачи через BST
+    @Test
+    void ordinaryUserCannotOverrideTopNScopeOrAlgorithm() {
+        when(userService.findById(10L)).thenReturn(
+                new UserDto(
+                        10L,
+                        "user",
+                        "hash",
+                        UserRole.USER,
+                        null
+                )
+        );
+        TaskDto task = task(1L, 5);
+        when(repository.findAllByUserId(10L)).thenReturn(List.of(task));
+
+        var result = service.getTopNPriorityTasks(10L, 20L, 1, TopNAlgorithm.QUICK);
+
+        assertEquals(List.of(task), result.result());
+        verify(repository, never()).findAll();
+        verify(repository, never()).findAllByUserId(20L);
+        verifyNoInteractions(taskSorter);
     }
 
     // Проверяет одинаковый порядок Top N для дерева и трёх сортировок

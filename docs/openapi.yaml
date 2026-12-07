@@ -183,6 +183,7 @@ paths:
         Доступно только ADMIN, участие в задачах не требуется.
         Без userId возвращаются задачи всех пользователей, без дублей.
         userId выбирает задачи, в которых пользователь участвует с любой ролью: owner, editor или viewer.
+        Для выбора своих задач администратор передаёт собственный userId.
         Для отсутствующего пользователя возвращается пустой список.
         Остальные фильтры, поля сортировки и формат ответа совпадают с GET /tasks.
         Алгоритм выбирается параметром algorithm: MERGE, QUICK или INSERTION, по умолчанию MERGE.
@@ -253,6 +254,55 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
+  /admin/tasks/top-priority:
+    get:
+      summary: Получить Top N задач для администрирования
+      description: |
+        Доступно только ADMIN, участие в задачах не требуется.
+        Без userId учитываются все задачи, без дублей.
+        userId выбирает задачи, в которых пользователь участвует с любой ролью: owner, editor или viewer.
+        Для выбора своих задач администратор передаёт собственный userId.
+        Для отсутствующего пользователя возвращается пустой список.
+        Учитываются все статусы, включая выполненные и заблокированные зависимостями задачи.
+        Порядок: приоритет по убыванию, дедлайн по возрастанию (без дедлайна — в конце), ID по возрастанию.
+        Если N больше количества задач, возвращаются все выбранные задачи; при отсутствии задач result содержит пустой массив.
+        Алгоритм выбирается параметром algorithm: BST, QUICK, MERGE или INSERTION, по умолчанию BST.
+        BST использует собственное AVL-дерево, остальные варианты — полную сортировку.
+        executionTimeMs включает построение дерева и выбор Top N либо сортировку и выбор Top N.
+        SQL-выборка и сборка ответа в замер не входят.
+      operationId: getAdminTopNPriorityTasks
+      parameters:
+        - $ref: '#/components/parameters/UserIdFilter'
+        - name: n
+          in: query
+          required: false
+          description: Максимальное количество задач
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            default: 5
+        - name: algorithm
+          in: query
+          required: false
+          description: Алгоритм получения Top N
+          schema:
+            type: string
+            enum: [BST, QUICK, MERGE, INSERTION]
+            default: BST
+      responses:
+        '200':
+          description: Задачи в порядке приоритета и время выполнения алгоритма
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskListAlgorithmResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /admin/tasks/{taskId}:
     parameters:
       - $ref: '#/components/parameters/TaskId'
@@ -381,8 +431,8 @@ paths:
         Учитываются все доступные пользователю задачи, включая выполненные и заблокированные зависимостями.
         Порядок: приоритет по убыванию, дедлайн по возрастанию (без дедлайна — в конце), ID по возрастанию.
         Если N больше количества задач, возвращаются все доступные задачи. При отсутствии задач поле `result` содержит пустой массив.
-        BST использует собственное AVL-дерево, остальные варианты — полную сортировку.
-        `executionTimeMs` включает построение дерева и выбор Top N либо сортировку и выбор Top N.
+        Всегда используется BST на основе собственного AVL-дерева; выбор алгоритма недоступен.
+        `executionTimeMs` включает построение дерева и выбор Top N.
       operationId: getTopNPriorityTasks
       parameters:
         - name: n
@@ -394,14 +444,6 @@ paths:
             format: int32
             minimum: 1
             default: 5
-        - name: algorithm
-          in: query
-          required: false
-          description: Алгоритм получения Top N
-          schema:
-            type: string
-            enum: [BST, QUICK, MERGE, INSERTION]
-            default: BST
       responses:
         '200':
           description: Задачи в порядке приоритета

@@ -1,9 +1,13 @@
 package com.team.task_manager.service.tag;
 
+import com.team.task_manager.controller.error.exception.tag.TagAccessDeniedException;
 import com.team.task_manager.controller.error.exception.tag.TagNotFoundException;
 import com.team.task_manager.repository.tag.TagRepository;
-import com.team.task_manager.repository.tag.entity.TagDto;
+import com.team.task_manager.repository.tag.entity.TagWithOwnerDto;
+import com.team.task_manager.repository.user.entity.UserDto;
+import com.team.task_manager.repository.user.entity.UserRole;
 import com.team.task_manager.service.tag.entity.TagScope;
+import com.team.task_manager.service.user.UserService;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -13,9 +17,15 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class TagService {
     private final TagRepository tagRepository;
+    private final UserService userService;
 
     @Transactional(readOnly = true)
-    public List<TagDto> findAll(
+    public List<TagWithOwnerDto> findAll() {
+        return tagRepository.findAll();
+    }
+
+    @Transactional(readOnly = true)
+    public List<TagWithOwnerDto> findAll(
             Long userId,
             TagScope scope
     ) {
@@ -26,7 +36,32 @@ public class TagService {
     }
 
     @Transactional(readOnly = true)
-    public TagDto findById(
+    public void requireExists(
+            Long tagId
+    ) {
+        if (!tagRepository.existsById(tagId)) {
+            throw new TagNotFoundException(tagId);
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public void requireAssignable(
+            Long tagId,
+            Long userId
+    ) {
+        TagWithOwnerDto tag = findById(tagId);
+        if (tag.ownerUserId() == null || tag.ownerUserId()
+                .equals(userId)) {
+            return;
+        }
+
+        UserDto user = userService.findById(userId);
+        if (user.role() != UserRole.ADMIN) {
+            throw new TagAccessDeniedException(tagId);
+        }
+    }
+
+    private TagWithOwnerDto findById(
             Long tagId
     ) {
         return tagRepository.findById(tagId)

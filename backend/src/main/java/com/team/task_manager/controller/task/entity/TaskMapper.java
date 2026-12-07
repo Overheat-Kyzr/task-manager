@@ -121,8 +121,7 @@ public class TaskMapper {
                         .map(
                                 tag -> new TagResponse(
                                         tag.id(),
-                                        tag.name(),
-                                        tag.ownerUserId()
+                                        tag.name()
                                 )
                         )
                         .toList()
@@ -162,8 +161,7 @@ public class TaskMapper {
                         .map(
                                 tag -> new TagResponse(
                                         tag.id(),
-                                        tag.name(),
-                                        tag.ownerUserId()
+                                        tag.name()
                                 )
                         )
                         .toList(),

@@ -1,6 +1,5 @@
 package com.team.task_manager.controller.tag;
 
-import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -11,7 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.team.task_manager.controller.tag.entity.TagMapper;
 import com.team.task_manager.controller.error.GlobalExceptionHandler;
-import com.team.task_manager.repository.tag.entity.TagDto;
+import com.team.task_manager.repository.tag.entity.TagWithOwnerDto;
 import com.team.task_manager.repository.user.entity.UserRole;
 import com.team.task_manager.service.security.entity.AuthenticatedUser;
 import com.team.task_manager.service.tag.TagService;
@@ -67,15 +66,17 @@ class TagControllerTest {
     ) throws Exception {
         when(service.findAll(7L, TagScope.ASSIGNABLE)).thenReturn(
                 List.of(
-                        new TagDto(
+                        new TagWithOwnerDto(
                                 1L,
                                 "Работа",
+                                null,
                                 null
                         ),
-                        new TagDto(
+                        new TagWithOwnerDto(
                                 2L,
                                 "Учёба",
-                                7L
+                                7L,
+                                "egor"
                         )
                 )
         );
@@ -83,11 +84,12 @@ class TagControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(1))
                 .andExpect(jsonPath("$[0].name").value("Работа"))
-                .andExpect(jsonPath("$[0].ownerUserId").hasJsonPath())
-                .andExpect(jsonPath("$[0].ownerUserId").value(nullValue()))
+                .andExpect(jsonPath("$[0].ownerUserId").doesNotExist())
+                .andExpect(jsonPath("$[0].ownerUsername").doesNotExist())
                 .andExpect(jsonPath("$[1].id").value(2))
                 .andExpect(jsonPath("$[1].name").value("Учёба"))
-                .andExpect(jsonPath("$[1].ownerUserId").value(7));
+                .andExpect(jsonPath("$[1].ownerUserId").doesNotExist())
+                .andExpect(jsonPath("$[1].ownerUsername").doesNotExist());
 
         verify(service).findAll(7L, TagScope.ASSIGNABLE);
     }
@@ -97,10 +99,11 @@ class TagControllerTest {
     void returnsVisibleTagsForCurrentUser() throws Exception {
         when(service.findAll(7L, TagScope.VISIBLE)).thenReturn(
                 List.of(
-                        new TagDto(
+                        new TagWithOwnerDto(
                                 3L,
                                 "Совместная работа",
-                                8L
+                                8L,
+                                "stepa"
                         )
                 )
         );
@@ -110,7 +113,8 @@ class TagControllerTest {
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].id").value(3))
                 .andExpect(jsonPath("$[0].name").value("Совместная работа"))
-                .andExpect(jsonPath("$[0].ownerUserId").value(8));
+                .andExpect(jsonPath("$[0].ownerUserId").doesNotExist())
+                .andExpect(jsonPath("$[0].ownerUsername").doesNotExist());
 
         verify(service).findAll(7L, TagScope.VISIBLE);
     }

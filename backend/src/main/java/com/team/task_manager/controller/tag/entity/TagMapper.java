@@ -1,7 +1,8 @@
 package com.team.task_manager.controller.tag.entity;
 
+import com.team.task_manager.controller.tag.entity.response.TagWithOwnerResponse;
 import com.team.task_manager.controller.tag.entity.response.TagResponse;
-import com.team.task_manager.repository.tag.entity.TagDto;
+import com.team.task_manager.repository.tag.entity.TagWithOwnerDto;
 import java.util.List;
 import org.springframework.stereotype.Component;
 
@@ -9,14 +10,28 @@ import org.springframework.stereotype.Component;
 public class TagMapper {
 
     public List<TagResponse> toResponse(
-            List<TagDto> tags
+            List<TagWithOwnerDto> tags
     ) {
         return tags.stream()
                 .map(
                         tag -> new TagResponse(
                                 tag.id(),
+                                tag.name()
+                        )
+                )
+                .toList();
+    }
+
+    public List<TagWithOwnerResponse> toWithOwnerResponse(
+            List<TagWithOwnerDto> tags
+    ) {
+        return tags.stream()
+                .map(
+                        tag -> new TagWithOwnerResponse(
+                                tag.id(),
                                 tag.name(),
-                                tag.ownerUserId()
+                                tag.ownerUserId(),
+                                tag.ownerUsername()
                         )
                 )
                 .toList();

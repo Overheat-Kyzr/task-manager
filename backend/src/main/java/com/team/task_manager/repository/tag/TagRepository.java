@@ -1,19 +1,25 @@
 package com.team.task_manager.repository.tag;
 
-import com.team.task_manager.repository.tag.entity.TagDto;
+import com.team.task_manager.repository.tag.entity.TagWithOwnerDto;
 import java.util.List;
 import java.util.Optional;
 
 public interface TagRepository {
-    List<TagDto> findAll(
+    List<TagWithOwnerDto> findAll();
+
+    List<TagWithOwnerDto> findAll(
             Long userId
     );
 
-    List<TagDto> findVisible(
+    List<TagWithOwnerDto> findVisible(
             Long userId
     );
 
-    Optional<TagDto> findById(
+    boolean existsById(
+            Long tagId
+    );
+
+    Optional<TagWithOwnerDto> findById(
             Long tagId
     );
 }

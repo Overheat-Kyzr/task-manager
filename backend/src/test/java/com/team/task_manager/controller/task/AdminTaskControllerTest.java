@@ -1,6 +1,9 @@
 package com.team.task_manager.controller.task;
 
+import static com.team.task_manager.jooq.generated.Tables.TAGS;
 import static com.team.task_manager.jooq.generated.Tables.USERS;
+import static org.hamcrest.Matchers.hasItems;
+import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -533,6 +536,123 @@ class AdminTaskControllerTest {
                 tags.findById(tagId)
                         .isPresent()
         );
+        mvc.perform(delete("/tasks/{id}/tags/999999999", task.id()).session(adminSession))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("TAG_NOT_FOUND"));
+    }
+
+    // Проверяет, что админ получает одноимённые общие и личные теги с владельцами
+    @Test
+    void adminSeesIdenticallyNamedTagsWithOwners() throws Exception {
+        dsl.insertInto(TAGS)
+                .columns(TAGS.NAME, TAGS.OWNER_USER_ID)
+                .values("Работа", owner.id())
+                .values("Работа", otherOwner.id())
+                .execute();
+
+        mvc.perform(get("/admin/tags").session(adminSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.name == 'Работа')]").value(hasSize(3)))
+                .andExpect(
+                        jsonPath("$[?(@.name == 'Работа')].ownerUsername")
+                                .value(hasItems(owner.username(), otherOwner.username()))
+                )
+                .andExpect(
+                        jsonPath("$[?(@.name == 'Работа' && @.ownerUserId == null)]")
+                                .value(hasSize(1))
+                )
+                .andExpect(
+                        jsonPath(
+                                "$[?(@.name == 'Работа' && @.ownerUserId == null && @.ownerUsername == null)]"
+                        ).value(hasSize(1))
+                );
+
+        for (String url : List.of("/tags", "/tags?scope=VISIBLE")) {
+            mvc.perform(get(url).session(adminSession))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[?(@.name == 'Работа')]").value(hasSize(1)))
+                    .andExpect(jsonPath("$[0].ownerUserId").doesNotExist())
+                    .andExpect(jsonPath("$[0].ownerUsername").doesNotExist());
+        }
+    }
+
+    // Проверяет назначение собственного тега пользователем и админом
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void usersAndAdminsCanAssignOwnTags(
+            boolean byAdmin
+    ) throws Exception {
+        TaskDto task = createTask(owner, "Task", 5, null);
+        UserDto actor = byAdmin ? admin : owner;
+        Long tagId = dsl.insertInto(TAGS)
+                .set(TAGS.NAME, "Личный тег")
+                .set(TAGS.OWNER_USER_ID, actor.id())
+                .returning(TAGS.ID)
+                .fetchSingle(TAGS.ID);
+
+        mvc.perform(post("/tasks/{id}/tags/{tagId}", task.id(), tagId).session(session(actor)))
+                .andExpect(status().isNoContent());
+
+        assertTrue(tasks.taskTagExists(task.id(), tagId));
+        mvc.perform(get("/tasks/{id}", task.id()).session(session(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tags[0].id").value(tagId))
+                .andExpect(jsonPath("$.tags[0].name").value("Личный тег"))
+                .andExpect(jsonPath("$.tags[0].ownerUserId").doesNotExist())
+                .andExpect(jsonPath("$.tags[0].ownerUsername").doesNotExist());
+        mvc.perform(get("/tasks").session(session(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result[0].tags[0].id").value(tagId))
+                .andExpect(jsonPath("$.result[0].tags[0].ownerUserId").doesNotExist())
+                .andExpect(jsonPath("$.result[0].tags[0].ownerUsername").doesNotExist());
+    }
+
+    // Проверяет назначение чужого тега только админом и снятие редактором или
+    // админом
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void onlyAdminCanAssignForeignTagsButEditorsCanRemoveThem(
+            boolean byAdmin
+    ) throws Exception {
+        TaskDto sourceTask = createTask(owner, "Source", 5, null);
+        TaskDto targetTask = createTask(owner, "Target", 5, null);
+        Long tagId = dsl.insertInto(TAGS)
+                .set(TAGS.NAME, "Личный тег")
+                .set(TAGS.OWNER_USER_ID, owner.id())
+                .returning(TAGS.ID)
+                .fetchSingle(TAGS.ID);
+        tasks.addTag(sourceTask.id(), tagId);
+        if (!byAdmin) {
+            members.add(sourceTask.id(), otherOwner.id(), TaskMemberRole.editor);
+            members.add(targetTask.id(), otherOwner.id(), TaskMemberRole.editor);
+        }
+        MockHttpSession actorSession = byAdmin ? adminSession : session(otherOwner);
+
+        var assignment = mvc.perform(
+                post("/tasks/{id}/tags/{tagId}", targetTask.id(), tagId).session(actorSession)
+        );
+        if (byAdmin) {
+            assignment.andExpect(status().isNoContent());
+        } else {
+            assignment.andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error").value("TAG_ACCESS_DENIED"));
+        }
+        assertEquals(byAdmin, tasks.taskTagExists(targetTask.id(), tagId));
+        assertTrue(tasks.taskTagExists(sourceTask.id(), tagId));
+
+        mvc.perform(
+                delete("/tasks/{id}/tags/{tagId}", sourceTask.id(), tagId).session(actorSession)
+        )
+                .andExpect(status().isNoContent());
+        mvc.perform(
+                delete("/tasks/{id}/tags/{tagId}", sourceTask.id(), tagId).session(actorSession)
+        )
+                .andExpect(status().isNoContent());
+        assertFalse(tasks.taskTagExists(sourceTask.id(), tagId));
+        assertTrue(
+                tags.findById(tagId)
+                        .isPresent()
+        );
     }
 
     // Проверяет запрет изменения тегов посторонним пользователем и наблюдателем
@@ -709,7 +829,8 @@ class AdminTaskControllerTest {
         MockHttpSession userSession = session(owner);
         for (MockHttpServletRequestBuilder request : List.of(
                 get("/admin/tasks"), get("/admin/tasks/top-priority"), get("/admin/tasks/1"),
-                post("/admin/tasks"), patch("/admin/tasks/1"), delete("/admin/tasks/1")
+                post("/admin/tasks"), patch("/admin/tasks/1"), delete("/admin/tasks/1"),
+                get("/admin/tags")
         )) {
             mvc.perform(request)
                     .andExpect(status().isUnauthorized());

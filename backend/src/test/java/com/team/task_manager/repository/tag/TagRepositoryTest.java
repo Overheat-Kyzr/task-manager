@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.team.task_manager.jooq.generated.enums.TaskMemberRole;
 import com.team.task_manager.jooq.generated.enums.TaskStatus;
 import com.team.task_manager.repository.tag.entity.TagDto;
+import com.team.task_manager.repository.tag.entity.TagWithOwnerDto;
 import com.team.task_manager.repository.task.TaskRepository;
 import com.team.task_manager.repository.task.entity.TaskDto;
 import com.team.task_manager.repository.task.member.TaskMemberRepository;
@@ -45,7 +46,7 @@ class TagRepositoryTest {
         assertEquals(
                 List.of("Работа", "Учёба", "Личное", "Важное"), tagRepository.findAll(userId)
                         .stream()
-                        .map(TagDto::name)
+                        .map(TagWithOwnerDto::name)
                         .toList()
         );
         assertTrue(
@@ -53,23 +54,30 @@ class TagRepositoryTest {
                         .stream()
                         .allMatch(tag -> tag.ownerUserId() == null)
         );
+        assertTrue(
+                tagRepository.findAll(userId)
+                        .stream()
+                        .allMatch(tag -> tag.ownerUsername() == null)
+        );
     }
 
-    // Проверяет получение существующего тега по ID
+    // Проверяет получение и существование тега по ID
     @Test
     void findsTagById() {
-        TagDto tag = tagRepository.findAll(createUser())
+        TagWithOwnerDto tag = tagRepository.findAll(createUser())
                 .getFirst();
 
+        assertTrue(tagRepository.existsById(tag.id()));
         assertEquals(
                 tag, tagRepository.findById(tag.id())
                         .orElseThrow()
         );
     }
 
-    // Проверяет пустой результат для отсутствующего тега
+    // Проверяет отсутствие тега и пустой результат поиска по ID
     @Test
     void returnsEmptyForMissingTag() {
+        assertFalse(tagRepository.existsById(-1L));
         assertTrue(
                 tagRepository.findById(-1L)
                         .isEmpty()
@@ -82,11 +90,12 @@ class TagRepositoryTest {
         Long userId = createUser();
         TaskDto task = createTask(userId);
         taskMemberRepository.add(task.id(), userId, TaskMemberRole.owner);
-        TagDto tag = tagRepository.findAll(userId)
+        TagWithOwnerDto tag = tagRepository.findAll(userId)
                 .getFirst();
-        TagDto personalTag = createTag(tag.name(), userId);
+        TagWithOwnerDto personalTag = createTag(tag.name(), userId);
         Long personalTagId = personalTag.id();
 
+        assertTrue(tagRepository.existsById(personalTagId));
         assertEquals(
                 personalTag, tagRepository.findById(personalTagId)
                         .orElseThrow()
@@ -99,14 +108,24 @@ class TagRepositoryTest {
         taskRepository.addTag(task.id(), tag.id());
         taskRepository.addTag(task.id(), personalTagId);
 
+        List<TagDto> taskTags = List.of(
+                new TagDto(
+                        tag.id(),
+                        tag.name()
+                ),
+                new TagDto(
+                        personalTag.id(),
+                        personalTag.name()
+                )
+        );
         assertTrue(taskRepository.taskTagExists(task.id(), tag.id()));
         assertEquals(
-                List.of(tag, personalTag), taskRepository.findById(task.id())
+                taskTags, taskRepository.findById(task.id())
                         .orElseThrow()
                         .tags()
         );
         assertEquals(
-                List.of(tag, personalTag), taskRepository.findAllByUserId(userId)
+                taskTags, taskRepository.findAllByUserId(userId)
                         .getFirst()
                         .tags()
         );
@@ -123,17 +142,21 @@ class TagRepositoryTest {
     void returnsOnlySharedAndOwnTags() {
         Long userId = createUser();
         Long otherUserId = createUser();
-        List<TagDto> sharedTags = tagRepository.findAll(userId);
-        TagDto ownTag = createTag("Курсач", userId);
-        TagDto otherTag = createTag("Курсач", otherUserId);
+        List<TagWithOwnerDto> sharedTags = tagRepository.findAll(userId);
+        TagWithOwnerDto ownTag = createTag("Курсач", userId);
+        TagWithOwnerDto otherTag = createTag("Курсач", otherUserId);
 
-        List<TagDto> tags = tagRepository.findAll(userId);
+        List<TagWithOwnerDto> tags = tagRepository.findAll(userId);
 
         assertEquals(sharedTags.size() + 1, tags.size());
         assertTrue(tags.containsAll(sharedTags));
         assertTrue(tags.contains(ownTag));
         assertFalse(tags.contains(otherTag));
         assertEquals(tags, tagRepository.findVisible(userId));
+        List<TagWithOwnerDto> allTags = tagRepository.findAll();
+        assertEquals(sharedTags.size() + 2, allTags.size());
+        assertTrue(allTags.contains(ownTag));
+        assertTrue(allTags.contains(otherTag));
     }
 
     // Проверяет видимость без дублей для всех ролей и исчезновение чужого тега
@@ -145,9 +168,9 @@ class TagRepositoryTest {
     ) {
         Long userId = createUser();
         Long otherUserId = createUser();
-        TagDto ownTag = createTag("Личный", userId);
-        TagDto visibleTag = createTag("Проект", otherUserId);
-        TagDto hiddenTag = createTag("Закрытый проект", otherUserId);
+        TagWithOwnerDto ownTag = createTag("Личный", userId);
+        TagWithOwnerDto visibleTag = createTag("Проект", otherUserId);
+        TagWithOwnerDto hiddenTag = createTag("Закрытый проект", otherUserId);
         TaskDto firstTask = createTask(otherUserId);
         TaskDto secondTask = createTask(otherUserId);
         TaskDto hiddenTask = createTask(otherUserId);
@@ -158,9 +181,9 @@ class TagRepositoryTest {
         taskRepository.addTag(firstTask.id(), ownTag.id());
         taskRepository.addTag(secondTask.id(), ownTag.id());
         taskRepository.addTag(hiddenTask.id(), hiddenTag.id());
-        List<TagDto> assignableTags = tagRepository.findAll(userId);
+        List<TagWithOwnerDto> assignableTags = tagRepository.findAll(userId);
 
-        List<TagDto> filterTags = tagRepository.findVisible(userId);
+        List<TagWithOwnerDto> filterTags = tagRepository.findVisible(userId);
 
         assertEquals(assignableTags.size() + 1, filterTags.size());
         assertTrue(filterTags.containsAll(assignableTags));
@@ -190,7 +213,7 @@ class TagRepositoryTest {
                 .fetchSingle(USERS.ID);
     }
 
-    private TagDto createTag(
+    private TagWithOwnerDto createTag(
             String name,
             Long ownerUserId
     ) {
@@ -199,10 +222,14 @@ class TagRepositoryTest {
                 .set(TAGS.OWNER_USER_ID, ownerUserId)
                 .returning(TAGS.ID)
                 .fetchSingle(TAGS.ID);
-        return new TagDto(
+        return new TagWithOwnerDto(
                 tagId,
                 name,
-                ownerUserId
+                ownerUserId,
+                dsl.select(USERS.USERNAME)
+                        .from(USERS)
+                        .where(USERS.ID.eq(ownerUserId))
+                        .fetchSingle(USERS.USERNAME)
         );
     }
 

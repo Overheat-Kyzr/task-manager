@@ -3,9 +3,10 @@ package com.team.task_manager.repository.tag;
 import static com.team.task_manager.jooq.generated.Tables.TAGS;
 import static com.team.task_manager.jooq.generated.Tables.TASK_MEMBERS;
 import static com.team.task_manager.jooq.generated.Tables.TASK_TAGS;
+import static com.team.task_manager.jooq.generated.Tables.USERS;
 import static org.jooq.Records.mapping;
 
-import com.team.task_manager.repository.tag.entity.TagDto;
+import com.team.task_manager.repository.tag.entity.TagWithOwnerDto;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -18,23 +19,37 @@ public class JooqTagRepository implements TagRepository {
     private final DSLContext dsl;
 
     @Override
-    public List<TagDto> findAll(
-            Long userId
-    ) {
-        return dsl.select(TAGS.ID, TAGS.NAME, TAGS.OWNER_USER_ID)
+    public List<TagWithOwnerDto> findAll() {
+        return dsl.select(TAGS.ID, TAGS.NAME, TAGS.OWNER_USER_ID, USERS.USERNAME)
                 .from(TAGS)
-                .where(TAGS.OWNER_USER_ID.isNull())
-                .or(TAGS.OWNER_USER_ID.eq(userId))
+                .leftJoin(USERS)
+                .on(USERS.ID.eq(TAGS.OWNER_USER_ID))
                 .orderBy(TAGS.ID)
-                .fetch(mapping(TagDto::new));
+                .fetch(mapping(TagWithOwnerDto::new));
     }
 
     @Override
-    public List<TagDto> findVisible(
+    public List<TagWithOwnerDto> findAll(
             Long userId
     ) {
-        return dsl.select(TAGS.ID, TAGS.NAME, TAGS.OWNER_USER_ID)
+        return dsl.select(TAGS.ID, TAGS.NAME, TAGS.OWNER_USER_ID, USERS.USERNAME)
                 .from(TAGS)
+                .leftJoin(USERS)
+                .on(USERS.ID.eq(TAGS.OWNER_USER_ID))
+                .where(TAGS.OWNER_USER_ID.isNull())
+                .or(TAGS.OWNER_USER_ID.eq(userId))
+                .orderBy(TAGS.ID)
+                .fetch(mapping(TagWithOwnerDto::new));
+    }
+
+    @Override
+    public List<TagWithOwnerDto> findVisible(
+            Long userId
+    ) {
+        return dsl.select(TAGS.ID, TAGS.NAME, TAGS.OWNER_USER_ID, USERS.USERNAME)
+                .from(TAGS)
+                .leftJoin(USERS)
+                .on(USERS.ID.eq(TAGS.OWNER_USER_ID))
                 .where(TAGS.OWNER_USER_ID.isNull())
                 .or(TAGS.OWNER_USER_ID.eq(userId))
                 .orExists(
@@ -46,16 +61,29 @@ public class JooqTagRepository implements TagRepository {
                                 .and(TASK_MEMBERS.USER_ID.eq(userId))
                 )
                 .orderBy(TAGS.ID)
-                .fetch(mapping(TagDto::new));
+                .fetch(mapping(TagWithOwnerDto::new));
     }
 
     @Override
-    public Optional<TagDto> findById(
+    public boolean existsById(
             Long tagId
     ) {
-        return dsl.select(TAGS.ID, TAGS.NAME, TAGS.OWNER_USER_ID)
+        return dsl.fetchExists(
+                dsl.selectOne()
+                        .from(TAGS)
+                        .where(TAGS.ID.eq(tagId))
+        );
+    }
+
+    @Override
+    public Optional<TagWithOwnerDto> findById(
+            Long tagId
+    ) {
+        return dsl.select(TAGS.ID, TAGS.NAME, TAGS.OWNER_USER_ID, USERS.USERNAME)
                 .from(TAGS)
+                .leftJoin(USERS)
+                .on(USERS.ID.eq(TAGS.OWNER_USER_ID))
                 .where(TAGS.ID.eq(tagId))
-                .fetchOptional(mapping(TagDto::new));
+                .fetchOptional(mapping(TagWithOwnerDto::new));
     }
 }

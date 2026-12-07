@@ -3,31 +3,58 @@ package com.team.task_manager.service.tag;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import com.team.task_manager.controller.error.exception.tag.TagAccessDeniedException;
 import com.team.task_manager.controller.error.exception.tag.TagNotFoundException;
 import com.team.task_manager.repository.tag.TagRepository;
-import com.team.task_manager.repository.tag.entity.TagDto;
+import com.team.task_manager.repository.tag.entity.TagWithOwnerDto;
+import com.team.task_manager.repository.user.entity.UserDto;
+import com.team.task_manager.repository.user.entity.UserRole;
 import com.team.task_manager.service.tag.entity.TagScope;
+import com.team.task_manager.service.user.UserService;
 import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class TagServiceTest {
     private final TagRepository repository = mock(TagRepository.class);
-    private final TagService service = new TagService(repository);
+    private final UserService userService = mock(UserService.class);
+    private final TagService service = new TagService(
+            repository,
+            userService
+    );
+
+    @BeforeEach
+    void setUp() {
+        when(userService.findById(7L)).thenReturn(
+                new UserDto(
+                        7L,
+                        "egor",
+                        "hash",
+                        UserRole.USER,
+                        null
+                )
+        );
+    }
 
     // Проверяет получение тегов для назначения от имени текущего пользователя
     @Test
     void returnsAllTags() {
-        List<TagDto> tags = List.of(
-                new TagDto(
+        List<TagWithOwnerDto> tags = List.of(
+                new TagWithOwnerDto(
                         1L,
                         "Работа",
+                        null,
                         null
                 ),
-                new TagDto(
+                new TagWithOwnerDto(
                         2L,
                         "Учёба",
-                        7L
+                        7L,
+                        "egor"
                 )
         );
         when(repository.findAll(7L)).thenReturn(tags);
@@ -39,11 +66,12 @@ class TagServiceTest {
     // Проверяет получение тегов для фильтрации от имени текущего пользователя
     @Test
     void returnsVisibleTags() {
-        List<TagDto> tags = List.of(
-                new TagDto(
+        List<TagWithOwnerDto> tags = List.of(
+                new TagWithOwnerDto(
                         3L,
                         "Совместная работа",
-                        8L
+                        8L,
+                        "stepa"
                 )
         );
         when(repository.findVisible(7L)).thenReturn(tags);
@@ -52,24 +80,107 @@ class TagServiceTest {
         verify(repository).findVisible(7L);
     }
 
-    // Проверяет получение тега по ID
+    // Проверяет существование тега без загрузки данных владельца
     @Test
-    void returnsTagById() {
-        TagDto tag = new TagDto(
-                1L,
-                "Работа",
-                7L
-        );
-        when(repository.findById(1L)).thenReturn(Optional.of(tag));
+    void acceptsExistingTagWithoutLoadingOwner() {
+        when(repository.existsById(1L)).thenReturn(true);
 
-        assertEquals(tag, service.findById(1L));
+        assertDoesNotThrow(() -> service.requireExists(1L));
+        verify(repository).existsById(1L);
+        verify(repository, never()).findById(anyLong());
     }
 
-    // Проверяет исключение для отсутствующего тега
+    // Проверяет разрешение назначать общий или собственный тег
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(longs = {7L})
+    void allowsSharedAndOwnTags(
+            Long ownerUserId
+    ) {
+        when(repository.findById(1L)).thenReturn(
+                Optional.of(
+                        new TagWithOwnerDto(
+                                1L,
+                                "Тег",
+                                ownerUserId,
+                                ownerUserId == null ? null : "egor"
+                        )
+                )
+        );
+
+        assertDoesNotThrow(() -> service.requireAssignable(1L, 7L));
+    }
+
+    // Проверяет запрет назначения чужого личного тега
+    @Test
+    void rejectsAnotherUsersTag() {
+        when(repository.findById(1L)).thenReturn(
+                Optional.of(
+                        new TagWithOwnerDto(
+                                1L,
+                                "Чужой тег",
+                                8L,
+                                "stepa"
+                        )
+                )
+        );
+
+        assertThrows(TagAccessDeniedException.class, () -> service.requireAssignable(1L, 7L));
+    }
+
+    // Проверяет получение полного каталога тегов для административной ручки
+    @Test
+    void returnsFullCatalog() {
+        List<TagWithOwnerDto> tags = List.of(
+                new TagWithOwnerDto(
+                        1L,
+                        "Чужой тег",
+                        8L,
+                        "stepa"
+                )
+        );
+        when(repository.findAll()).thenReturn(tags);
+
+        assertEquals(tags, service.findAll());
+        verify(repository).findAll();
+        verify(repository, never()).findAll(anyLong());
+        verify(repository, never()).findVisible(anyLong());
+        verifyNoInteractions(userService);
+    }
+
+    // Проверяет разрешение администратору назначать чужой личный тег
+    @Test
+    void adminCanAssignAnotherUsersTag() {
+        when(userService.findById(7L)).thenReturn(
+                new UserDto(
+                        7L,
+                        "admin",
+                        "hash",
+                        UserRole.ADMIN,
+                        null
+                )
+        );
+        when(repository.findById(1L)).thenReturn(
+                Optional.of(
+                        new TagWithOwnerDto(
+                                1L,
+                                "Чужой тег",
+                                8L,
+                                "stepa"
+                        )
+                )
+        );
+
+        assertDoesNotThrow(() -> service.requireAssignable(1L, 7L));
+    }
+
+    // Проверяет исключение при проверке или назначении отсутствующего тега
     @Test
     void rejectsMissingTag() {
         when(repository.findById(1L)).thenReturn(Optional.empty());
+        when(repository.existsById(1L)).thenReturn(false);
 
-        assertThrows(TagNotFoundException.class, () -> service.findById(1L));
+        assertThrows(TagNotFoundException.class, () -> service.requireExists(1L));
+        assertThrows(TagNotFoundException.class, () -> service.requireAssignable(1L, 7L));
     }
 }

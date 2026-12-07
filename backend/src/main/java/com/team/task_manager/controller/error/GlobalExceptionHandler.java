@@ -7,6 +7,7 @@ import com.team.task_manager.controller.error.exception.auth.UsernameAlreadyExis
 import com.team.task_manager.controller.error.exception.sort.EmptyTaskListException;
 import com.team.task_manager.controller.error.exception.sort.NullComparatorException;
 import com.team.task_manager.controller.error.exception.sort.UnsupportedSortAlgorithmException;
+import com.team.task_manager.controller.error.exception.tag.TagAccessDeniedException;
 import com.team.task_manager.controller.error.exception.tag.TagNotFoundException;
 import com.team.task_manager.controller.error.exception.tag.TaskTagAlreadyExistsException;
 import com.team.task_manager.controller.error.exception.task.InvalidTaskFilterException;
@@ -241,6 +242,18 @@ public class GlobalExceptionHandler {
                 HttpStatus.FORBIDDEN.value(),
                 "TASK_ACCESS_DENIED",
                 "Недостаточно прав для выполнения действия"
+        );
+    }
+
+    @ExceptionHandler(TagAccessDeniedException.class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    public ErrorResponse handleTagAccessDenied(
+            TagAccessDeniedException exception
+    ) {
+        return new ErrorResponse(
+                HttpStatus.FORBIDDEN.value(),
+                "TAG_ACCESS_DENIED",
+                "Недостаточно прав для выполнения действия с тегом"
         );
     }
 

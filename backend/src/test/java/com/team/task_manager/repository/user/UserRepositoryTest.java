@@ -1,12 +1,16 @@
 package com.team.task_manager.repository.user;
 
 import static com.team.task_manager.jooq.generated.Tables.USERS;
+import static com.team.task_manager.jooq.generated.Tables.TASKS;
+import static com.team.task_manager.jooq.generated.Tables.TASK_MEMBERS;
+import static com.team.task_manager.jooq.generated.enums.TaskMemberRole.editor;
 import static com.team.task_manager.jooq.generated.enums.UserRole.ADMIN;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.team.task_manager.repository.user.entity.UserDto;
 import com.team.task_manager.repository.user.entity.UserRole;
 import java.util.UUID;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.jooq.DSLContext;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -59,6 +63,14 @@ class UserRepositoryTest {
                         .orElseThrow()
                         .role()
         );
+        assertTrue(
+                repository.findAll()
+                        .stream()
+                        .anyMatch(
+                                user -> user.id()
+                                        .equals(created.id()) && user.role() == UserRole.ADMIN
+                        )
+        );
     }
 
     // Проверяет поиск пользователя по имени
@@ -95,6 +107,76 @@ class UserRepositoryTest {
         assertThrows(
                 DataIntegrityViolationException.class,
                 () -> repository.create(username, "second-hash")
+        );
+    }
+
+    // Проверяет список пользователей по ID и повторное удаление
+    @Test
+    void listsAndDeletesUsers() {
+        UserDto first = repository.create("first-" + UUID.randomUUID(), "first-hash");
+        UserDto second = repository.create("second-" + UUID.randomUUID(), "second-hash");
+
+        List<UserDto> users = repository.findAll();
+        assertTrue(users.containsAll(List.of(first, second)));
+        assertEquals(
+                users.stream()
+                        .map(UserDto::id)
+                        .sorted()
+                        .toList(),
+                users.stream()
+                        .map(UserDto::id)
+                        .toList()
+        );
+
+        repository.deleteById(first.id());
+        repository.deleteById(first.id());
+
+        assertTrue(
+                repository.findById(first.id())
+                        .isEmpty()
+        );
+        assertEquals(
+                second, repository.findById(second.id())
+                        .orElseThrow()
+        );
+        assertFalse(
+                repository.findAll()
+                        .contains(first)
+        );
+    }
+
+    // Проверяет запрет удаления создателя задачи
+    @Test
+    void rejectsDeletingTaskCreator() {
+        UserDto user = repository.create("owner-" + UUID.randomUUID(), "hash");
+        dsl.insertInto(TASKS)
+                .set(TASKS.CREATED_BY_USER_ID, user.id())
+                .set(TASKS.NAME, "Задача")
+                .set(TASKS.PRIORITY, 5)
+                .execute();
+
+        assertThrows(DataIntegrityViolationException.class, () -> repository.deleteById(user.id()));
+    }
+
+    // Проверяет запрет удаления участника чужой задачи
+    @Test
+    void rejectsDeletingTaskMember() {
+        UserDto owner = repository.create("owner-" + UUID.randomUUID(), "hash");
+        UserDto member = repository.create("member-" + UUID.randomUUID(), "hash");
+        Long taskId = dsl.insertInto(TASKS)
+                .set(TASKS.CREATED_BY_USER_ID, owner.id())
+                .set(TASKS.NAME, "Общая задача")
+                .set(TASKS.PRIORITY, 5)
+                .returningResult(TASKS.ID)
+                .fetchSingle(TASKS.ID);
+        dsl.insertInto(TASK_MEMBERS)
+                .set(TASK_MEMBERS.TASK_ID, taskId)
+                .set(TASK_MEMBERS.USER_ID, member.id())
+                .set(TASK_MEMBERS.ROLE, editor)
+                .execute();
+
+        assertThrows(
+                DataIntegrityViolationException.class, () -> repository.deleteById(member.id())
         );
     }
 }

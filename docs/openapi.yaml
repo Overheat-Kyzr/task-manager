@@ -11,6 +11,7 @@ info:
     Неподдерживаемый тип содержимого запроса возвращает 415 (UNSUPPORTED_MEDIA_TYPE).
     Неожиданная ошибка сервера возвращает 500 (INTERNAL_ERROR) без внутренних подробностей.
     Эти ошибки используют схему ErrorResponse.
+    После удаления пользователя его прежние сессии теряют доступ при следующем запросе.
 servers:
   - url: /
 security:
@@ -97,6 +98,84 @@ paths:
                 $ref: '#/components/schemas/UserResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /admin/users:
+    get:
+      summary: Получить список пользователей
+      description: Доступно только ADMIN. Пользователи упорядочены по ID, пароли и их хеши не возвращаются
+      operationId: getAdminUsers
+      responses:
+        '200':
+          description: Все пользователи, при отсутствии — пустой массив
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      summary: Создать пользователя
+      description: |
+        Доступно только ADMIN. Пользователь всегда создаётся с ролью USER.
+        Пароль хешируется по тем же правилам, что при регистрации.
+        Сессия администратора сохраняется, вход под созданным пользователем не выполняется.
+      operationId: createAdminUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Пользователь создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Имя пользователя уже занято
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+  /admin/users/{userId}:
+    delete:
+      summary: Удалить пользователя
+      description: |
+        Доступно только ADMIN. Отсутствующий пользователь также возвращает 204.
+        Если пользователь создал задачи или является участником задач, удаление запрещено с 409
+        (DATA_INTEGRITY_VIOLATION). Связанные задачи и участие автоматически не удаляются.
+        Сессии удалённого пользователя теряют доступ при следующем запросе.
+      operationId: deleteAdminUser
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '204':
+          description: Пользователь удалён или уже отсутствует
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Пользователь связан с задачами и не может быть удалён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /tasks:
     get:
       summary: Получить список задач

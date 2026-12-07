@@ -3,36 +3,46 @@ package com.team.task_manager.security;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.team.task_manager.config.SecurityConfig;
+import com.team.task_manager.controller.user.AdminUserController;
 import com.team.task_manager.controller.auth.AuthController;
 import com.team.task_manager.controller.auth.entity.AuthMapper;
+import com.team.task_manager.controller.error.GlobalExceptionHandler;
 import com.team.task_manager.repository.user.entity.UserRole;
 import com.team.task_manager.repository.user.UserRepository;
 import com.team.task_manager.repository.user.entity.UserDto;
 import com.team.task_manager.service.security.DatabaseAuthenticationProvider;
 import com.team.task_manager.service.security.auth.AuthService;
+import com.team.task_manager.service.user.UserService;
 import jakarta.servlet.Filter;
 import java.util.Optional;
+import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.validation.beanvalidation.MethodValidationPostProcessor;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -70,9 +80,13 @@ class SecurityConfigTest {
     // Проверяет отказ в доступе к административной ручке без входа
     @Test
     void requiresAuthenticationForAdminRequests() throws Exception {
-        mvc.perform(get("/admin/probe"))
+        mvc.perform(get("/admin/users"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error").value("UNAUTHORIZED"));
+        mvc.perform(post("/admin/users"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(delete("/admin/users/2"))
+                .andExpect(status().isUnauthorized());
     }
 
     // Проверяет роль в сессии и запрет административных ручек для USER
@@ -90,6 +104,12 @@ class SecurityConfigTest {
         mvc.perform(get("/admin/probe").session(session))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error").value("ACCESS_DENIED"));
+        mvc.perform(get("/admin/users").session(session))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/admin/users").session(session))
+                .andExpect(status().isForbidden());
+        mvc.perform(delete("/admin/users/2").session(session))
+                .andExpect(status().isForbidden());
     }
 
     // Проверяет доступ администратора с полномочиями из сессии
@@ -133,6 +153,135 @@ class SecurityConfigTest {
         verify(repository).create(eq("new-user"), anyString());
     }
 
+    // Проверяет список, создание обычного пользователя и повторное удаление
+    // администратором
+    @Test
+    void adminCanManageUsers() throws Exception {
+        MockHttpSession session = login(UserRole.ADMIN);
+        UserDto user = new UserDto(
+                2L,
+                "new-user",
+                "secret-hash",
+                UserRole.USER,
+                null
+        );
+        when(repository.findAll()).thenReturn(List.of(user));
+        when(repository.create(eq("new-user"), anyString())).thenReturn(user);
+
+        mvc.perform(get("/admin/users").session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(2))
+                .andExpect(jsonPath("$[0].username").value("new-user"))
+                .andExpect(jsonPath("$[0].role").value("USER"))
+                .andExpect(jsonPath("$[0].passwordHash").doesNotExist());
+
+        mvc.perform(
+                post("/admin/users").session(session)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"username":"new-user","password":"password123","role":"ADMIN"}
+                                """)
+        )
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(2))
+                .andExpect(jsonPath("$.role").value("USER"))
+                .andExpect(jsonPath("$.password").doesNotExist())
+                .andExpect(jsonPath("$.passwordHash").doesNotExist());
+
+        mvc.perform(delete("/admin/users/2").session(session))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+        mvc.perform(delete("/admin/users/2").session(session))
+                .andExpect(status().isNoContent());
+        verify(repository, org.mockito.Mockito.times(2)).deleteById(2L);
+    }
+
+    // Проверяет пустой список пользователей
+    @Test
+    void returnsEmptyUserList() throws Exception {
+        MockHttpSession session = login(UserRole.ADMIN);
+        when(repository.findAll()).thenReturn(List.of());
+
+        mvc.perform(get("/admin/users").session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().json("[]"));
+    }
+
+    // Проверяет отказ при занятом имени пользователя
+    @Test
+    void rejectsDuplicateUsernameInAdminRequest() throws Exception {
+        MockHttpSession session = login(UserRole.ADMIN);
+
+        mvc.perform(
+                post("/admin/users").session(session)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"username":"egor","password":"password123"}
+                                """)
+        )
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("USERNAME_ALREADY_EXISTS"));
+    }
+
+    // Проверяет валидацию имени и пароля при создании пользователя
+    @ParameterizedTest
+    @ValueSource(
+            strings = {"{\"username\":\" \",\"password\":\"password123\"}",
+                    "{\"username\":\"new-user\",\"password\":\"short\"}",
+                    "{\"username\":\"new-user\",\"password\":\"password😀\"}"}
+    )
+    void rejectsInvalidUser(
+            String body
+    ) throws Exception {
+        MockHttpSession session = login(UserRole.ADMIN);
+
+        mvc.perform(
+                post("/admin/users").session(session)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+        )
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"));
+        verify(repository, org.mockito.Mockito.never()).create(anyString(), anyString());
+    }
+
+    // Проверяет запрет удаления пользователя с задачами или участием в них
+    @Test
+    void rejectsDeletingUserWithRelatedData() throws Exception {
+        MockHttpSession session = login(UserRole.ADMIN);
+        doThrow(new DataIntegrityViolationException("foreign key")).when(repository)
+                .deleteById(2L);
+
+        mvc.perform(delete("/admin/users/2").session(session))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("DATA_INTEGRITY_VIOLATION"));
+    }
+
+    // Проверяет валидацию ID перед удалением пользователя
+    @Test
+    void rejectsInvalidUserId() throws Exception {
+        MockHttpSession session = login(UserRole.ADMIN);
+
+        mvc.perform(delete("/admin/users/0").session(session))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"));
+        verify(repository, org.mockito.Mockito.never()).deleteById(0L);
+    }
+
+    // Проверяет прекращение доступа по старой сессии после удаления пользователя
+    @Test
+    void rejectsSessionOfDeletedUser() throws Exception {
+        MockHttpSession session = login(UserRole.ADMIN);
+        mvc.perform(delete("/admin/users/1").session(session))
+                .andExpect(status().isNoContent());
+        when(repository.findById(1L)).thenReturn(Optional.empty());
+
+        mvc.perform(get("/admin/users").session(session))
+                .andExpect(status().isUnauthorized());
+        org.junit.jupiter.api.Assertions.assertTrue(session.isInvalid());
+    }
+
     private MockHttpSession login(
             UserRole role
     ) throws Exception {
@@ -148,6 +297,8 @@ class SecurityConfigTest {
                         )
                 )
         );
+        Optional<UserDto> user = repository.findByUsername("egor");
+        when(repository.findById(1L)).thenReturn(user);
 
         return (MockHttpSession) mvc
                 .perform(
@@ -169,9 +320,15 @@ class SecurityConfigTest {
     @EnableWebSecurity
     @Import(
         {SecurityConfig.class, AuthController.class, AuthMapper.class, AuthService.class,
-                DatabaseAuthenticationProvider.class, ProbeController.class}
+                DatabaseAuthenticationProvider.class, ProbeController.class,
+                AdminUserController.class, UserService.class, GlobalExceptionHandler.class}
     )
     static class TestConfig {
+        @Bean
+        static MethodValidationPostProcessor methodValidationPostProcessor() {
+            return new MethodValidationPostProcessor();
+        }
+
         @Bean
         UserRepository userRepository() {
             return mock(UserRepository.class);

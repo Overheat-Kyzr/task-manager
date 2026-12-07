@@ -1,0 +1,36 @@
+package com.team.task_manager.service.user;
+
+import com.team.task_manager.repository.user.UserRepository;
+import com.team.task_manager.repository.user.entity.UserDto;
+import com.team.task_manager.service.security.auth.AuthService;
+import com.team.task_manager.service.security.auth.entity.CredentialsDto;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class UserService {
+    private final UserRepository userRepository;
+    private final AuthService authService;
+
+    @Transactional(readOnly = true)
+    public List<UserDto> findAll() {
+        return userRepository.findAll();
+    }
+
+    @Transactional
+    public UserDto create(
+            CredentialsDto credentials
+    ) {
+        return authService.register(credentials);
+    }
+
+    @Transactional
+    public void delete(
+            Long userId
+    ) {
+        userRepository.deleteById(userId);
+    }
+}

@@ -50,7 +50,10 @@ paths:
     post:
       security: []
       summary: Войти в систему
-      description: При успешном входе сервер создаёт сессию и возвращает cookie `JSESSIONID`.
+      description: |
+        При успешном входе сервер создаёт сессию и возвращает cookie `JSESSIONID`.
+        Неизвестный логин, неверный пароль и нарушение требований к полям входа
+        возвращают одинаковый ответ 401 (INVALID_CREDENTIALS) с сообщением «Неверный логин или пароль».
       operationId: login
       requestBody:
         required: true
@@ -73,9 +76,21 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserResponse'
         '400':
-          $ref: '#/components/responses/ValidationError'
+          description: Отсутствующее тело или некорректный JSON запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
-          $ref: '#/components/responses/Unauthorized'
+          description: Неверный логин или пароль (INVALID_CREDENTIALS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                status: 401
+                error: INVALID_CREDENTIALS
+                message: Неверный логин или пароль
   /auth/logout:
     post:
       summary: Выйти из системы

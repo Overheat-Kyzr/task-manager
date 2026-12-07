@@ -306,7 +306,8 @@ public class JooqTaskRepository implements TaskRepository {
             return tasks;
         }
 
-        Map<Long, List<TagDto>> tagsByTaskId = dsl.select(TASK_TAGS.TASK_ID, TAGS.ID, TAGS.NAME)
+        Map<Long, List<TagDto>> tagsByTaskId = dsl
+                .select(TASK_TAGS.TASK_ID, TAGS.ID, TAGS.NAME, TAGS.OWNER_USER_ID)
                 .from(TASK_TAGS)
                 .join(TAGS)
                 .on(TAGS.ID.eq(TASK_TAGS.TAG_ID))
@@ -321,7 +322,8 @@ public class JooqTaskRepository implements TaskRepository {
                 .fetchGroups(
                         TASK_TAGS.TASK_ID, record -> new TagDto(
                                 record.get(TAGS.ID),
-                                record.get(TAGS.NAME)
+                                record.get(TAGS.NAME),
+                                record.get(TAGS.OWNER_USER_ID)
                         )
                 );
 

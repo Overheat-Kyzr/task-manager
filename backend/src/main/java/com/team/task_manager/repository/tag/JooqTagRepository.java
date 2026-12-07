@@ -16,13 +16,14 @@ public class JooqTagRepository implements TagRepository {
 
     @Override
     public List<TagDto> findAll() {
-        return dsl.select(TAGS.ID, TAGS.NAME)
+        return dsl.select(TAGS.ID, TAGS.NAME, TAGS.OWNER_USER_ID)
                 .from(TAGS)
                 .orderBy(TAGS.ID)
                 .fetch(
                         record -> new TagDto(
                                 record.get(TAGS.ID),
-                                record.get(TAGS.NAME)
+                                record.get(TAGS.NAME),
+                                record.get(TAGS.OWNER_USER_ID)
                         )
                 );
     }
@@ -31,13 +32,14 @@ public class JooqTagRepository implements TagRepository {
     public Optional<TagDto> findById(
             Long tagId
     ) {
-        return dsl.select(TAGS.ID, TAGS.NAME)
+        return dsl.select(TAGS.ID, TAGS.NAME, TAGS.OWNER_USER_ID)
                 .from(TAGS)
                 .where(TAGS.ID.eq(tagId))
                 .fetchOptional(
                         record -> new TagDto(
                                 record.get(TAGS.ID),
-                                record.get(TAGS.NAME)
+                                record.get(TAGS.NAME),
+                                record.get(TAGS.OWNER_USER_ID)
                         )
                 );
     }

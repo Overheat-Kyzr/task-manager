@@ -20,11 +20,13 @@ class TagServiceTest {
         List<TagDto> tags = List.of(
                 new TagDto(
                         1L,
-                        "Работа"
+                        "Работа",
+                        null
                 ),
                 new TagDto(
                         2L,
-                        "Учёба"
+                        "Учёба",
+                        7L
                 )
         );
         when(repository.findAll()).thenReturn(tags);
@@ -37,7 +39,8 @@ class TagServiceTest {
     void returnsTagById() {
         TagDto tag = new TagDto(
                 1L,
-                "Работа"
+                "Работа",
+                7L
         );
         when(repository.findById(1L)).thenReturn(Optional.of(tag));
 

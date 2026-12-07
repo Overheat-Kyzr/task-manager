@@ -1,5 +1,6 @@
 package com.team.task_manager.repository.tag;
 
+import static com.team.task_manager.jooq.generated.Tables.TAGS;
 import static com.team.task_manager.jooq.generated.Tables.USERS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -34,7 +35,7 @@ class TagRepositoryTest {
     @Autowired
     private DSLContext dsl;
 
-    // Проверяет список тегов из миграции
+    // Проверяет, что теги из миграции остаются общими
     @Test
     void returnsDefaultTags() {
         assertEquals(
@@ -42,6 +43,11 @@ class TagRepositoryTest {
                         .stream()
                         .map(TagDto::name)
                         .toList()
+        );
+        assertTrue(
+                tagRepository.findAll()
+                        .stream()
+                        .allMatch(tag -> tag.ownerUserId() == null)
         );
     }
 
@@ -66,7 +72,7 @@ class TagRepositoryTest {
         );
     }
 
-    // Проверяет добавление, чтение и удаление тега задачи
+    // Проверяет чтение владельца личного тега и привязки общих и личных тегов
     @Test
     void addsLoadsAndDeletesTaskTag() {
         Long userId = dsl.insertInto(USERS)
@@ -90,17 +96,43 @@ class TagRepositoryTest {
         taskMemberRepository.add(task.id(), userId, TaskMemberRole.owner);
         TagDto tag = tagRepository.findAll()
                 .getFirst();
+        Long personalTagId = dsl.insertInto(TAGS)
+                .set(TAGS.NAME, tag.name())
+                .set(TAGS.OWNER_USER_ID, userId)
+                .returning(TAGS.ID)
+                .fetchSingle(TAGS.ID);
+        TagDto personalTag = new TagDto(
+                personalTagId,
+                tag.name(),
+                userId
+        );
+
+        assertEquals(
+                personalTag, tagRepository.findById(personalTagId)
+                        .orElseThrow()
+        );
+        assertTrue(
+                tagRepository.findAll()
+                        .contains(personalTag)
+        );
 
         taskRepository.addTag(task.id(), tag.id());
+        taskRepository.addTag(task.id(), personalTagId);
 
         assertTrue(taskRepository.taskTagExists(task.id(), tag.id()));
         assertEquals(
-                List.of(tag), taskRepository.findById(task.id())
+                List.of(tag, personalTag), taskRepository.findById(task.id())
                         .orElseThrow()
+                        .tags()
+        );
+        assertEquals(
+                List.of(tag, personalTag), taskRepository.findAllByUserId(userId)
+                        .getFirst()
                         .tags()
         );
         taskRepository.deleteTag(task.id(), tag.id());
         assertFalse(taskRepository.taskTagExists(task.id(), tag.id()));
+        assertTrue(taskRepository.taskTagExists(task.id(), personalTagId));
 
         taskRepository.deleteTag(task.id(), tag.id());
         assertFalse(taskRepository.taskTagExists(task.id(), tag.id()));

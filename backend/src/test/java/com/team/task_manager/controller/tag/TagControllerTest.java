@@ -1,5 +1,6 @@
 package com.team.task_manager.controller.tag;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -15,7 +16,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class TagControllerTest {
-    // Проверяет HTTP-ответ со списком доступных тегов
+    // Проверяет HTTP-ответ с общим тегом и владельцем личного тега
     @Test
     void returnsAllAvailableTags() throws Exception {
         TagService service = mock(TagService.class);
@@ -23,11 +24,13 @@ class TagControllerTest {
                 List.of(
                         new TagDto(
                                 1L,
-                                "Работа"
+                                "Работа",
+                                null
                         ),
                         new TagDto(
                                 2L,
-                                "Учёба"
+                                "Учёба",
+                                7L
                         )
                 )
         );
@@ -38,8 +41,11 @@ class TagControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(1))
                 .andExpect(jsonPath("$[0].name").value("Работа"))
+                .andExpect(jsonPath("$[0].ownerUserId").hasJsonPath())
+                .andExpect(jsonPath("$[0].ownerUserId").value(nullValue()))
                 .andExpect(jsonPath("$[1].id").value(2))
-                .andExpect(jsonPath("$[1].name").value("Учёба"));
+                .andExpect(jsonPath("$[1].name").value("Учёба"))
+                .andExpect(jsonPath("$[1].ownerUserId").value(7));
 
         verify(service).findAll();
     }

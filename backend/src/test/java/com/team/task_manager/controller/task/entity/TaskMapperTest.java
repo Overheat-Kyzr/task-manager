@@ -146,7 +146,7 @@ class TaskMapperTest {
         );
     }
 
-    // Проверяет перенос тегов в ответ API
+    // Проверяет перенос тегов и их владельцев в ответы задачи и списка
     @Test
     void mapsTaskTagsToApiResponse() {
         TaskDto task = new TaskDto(
@@ -163,7 +163,8 @@ class TaskMapperTest {
                 java.util.List.of(
                         new TagDto(
                                 4L,
-                                "Важное"
+                                "Важное",
+                                3L
                         )
                 )
         );
@@ -183,6 +184,15 @@ class TaskMapperTest {
                 "Важное", response.tags()
                         .getFirst()
                         .name()
+        );
+        assertEquals(
+                3L, response.tags()
+                        .getFirst()
+                        .ownerUserId()
+        );
+        assertEquals(
+                response.tags(), mapper.toListItemResponse(task)
+                        .tags()
         );
     }
 }

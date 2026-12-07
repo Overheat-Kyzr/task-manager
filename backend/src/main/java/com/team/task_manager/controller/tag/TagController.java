@@ -21,7 +21,8 @@ public class TagController {
                 .map(
                         tag -> new TagResponse(
                                 tag.id(),
-                                tag.name()
+                                tag.name(),
+                                tag.ownerUserId()
                         )
                 )
                 .toList();

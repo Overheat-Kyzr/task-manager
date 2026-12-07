@@ -1071,7 +1071,7 @@ components:
     Tag:
       type: object
       additionalProperties: false
-      required: [id, name]
+      required: [id, name, ownerUserId]
       properties:
         id:
           type: integer
@@ -1081,6 +1081,12 @@ components:
           type: string
           maxLength: 50
           example: Работа
+        ownerUserId:
+          type: integer
+          format: int64
+          nullable: true
+          description: Идентификатор владельца личного тега; null для общего тега
+          example: null
     RegisterRequest:
       type: object
       additionalProperties: false

@@ -5,12 +5,11 @@ import com.team.task_manager.controller.error.exception.task.TaskAccessDeniedExc
 import com.team.task_manager.controller.error.exception.task.TaskMemberAlreadyExistsException;
 import com.team.task_manager.controller.error.exception.task.TaskMemberNotFoundException;
 import com.team.task_manager.controller.error.exception.task.TaskNotFoundException;
-import com.team.task_manager.controller.error.exception.user.UserNotFoundException;
 import com.team.task_manager.jooq.generated.enums.TaskMemberRole;
 import com.team.task_manager.repository.task.TaskRepository;
 import com.team.task_manager.repository.task.entity.TaskMemberDto;
 import com.team.task_manager.repository.task.member.TaskMemberRepository;
-import com.team.task_manager.repository.user.UserRepository;
+import com.team.task_manager.service.user.UserService;
 import com.team.task_manager.repository.user.entity.UserDto;
 import com.team.task_manager.repository.user.entity.UserRole;
 import java.util.List;
@@ -23,13 +22,14 @@ import org.springframework.transaction.annotation.Transactional;
 public class TaskMemberService {
     private final TaskRepository taskRepository;
     private final TaskMemberRepository taskMemberRepository;
-    private final UserRepository userRepository;
+    private final UserService userService;
 
     @Transactional(readOnly = true)
     public List<TaskMemberDto> findAll(
             Long taskId,
-            UserDto user
+            Long currentUserId
     ) {
+        UserDto user = userService.findById(currentUserId);
         requireTask(taskId);
         if (user.role() != UserRole.ADMIN) {
             requireAccess(taskId, user.id());
@@ -92,8 +92,7 @@ public class TaskMemberService {
         requireTaskOwner(taskId, currentUserId);
         requireAssignableRole(role);
 
-        UserDto user = userRepository.findById(userId)
-                .orElseThrow(() -> new UserNotFoundException(userId));
+        UserDto user = userService.findById(userId);
         if (taskMemberRepository.findRole(taskId, user.id())
                 .isPresent()) {
             throw new TaskMemberAlreadyExistsException(
@@ -178,10 +177,13 @@ public class TaskMemberService {
 
     private void requireTaskOwner(
             Long taskId,
-            Long userId
+            Long currentUserId
     ) {
+        UserDto user = userService.findById(currentUserId);
         requireTask(taskId);
-        requireOwner(taskId, userId);
+        if (user.role() != UserRole.ADMIN) {
+            requireOwner(taskId, user.id());
+        }
     }
 
     private static void requireAssignableRole(

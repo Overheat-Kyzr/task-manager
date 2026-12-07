@@ -9,7 +9,6 @@ import com.team.task_manager.controller.task.entity.response.TaskDetailsResponse
 import com.team.task_manager.controller.task.entity.response.TaskListItemResponse;
 import com.team.task_manager.service.task.TaskMemberService;
 import com.team.task_manager.service.task.TaskService;
-import com.team.task_manager.service.user.UserService;
 import com.team.task_manager.service.security.entity.AuthenticatedUser;
 import com.team.task_manager.service.task.entity.sort.SortAlgorithm;
 import jakarta.validation.Valid;
@@ -39,7 +38,6 @@ public class AdminTaskController {
     private final TaskService taskService;
     private final TaskMemberService taskMemberService;
     private final TaskMapper taskMapper;
-    private final UserService userService;
 
     @GetMapping
     public AlgorithmResponse<List<TaskListItemResponse>> findAll(
@@ -59,9 +57,8 @@ public class AdminTaskController {
     ) {
         return taskMapper.toListResponse(
                 taskService.findAll(
-                        userService.findById(user.id()), userId,
-                        taskMapper.toFilterCriteria(request), request.sortBy(), request.direction(),
-                        algorithm
+                        user.id(), userId, taskMapper.toFilterCriteria(request), request.sortBy(),
+                        request.direction(), algorithm
                 )
         );
     }
@@ -77,10 +74,9 @@ public class AdminTaskController {
             @AuthenticationPrincipal
             AuthenticatedUser user
     ) {
-        var currentUser = userService.findById(user.id());
         return taskMapper.toDetailsResponse(
-                taskService.findById(taskId, currentUser),
-                taskMemberService.findAll(taskId, currentUser)
+                taskService.findById(taskId, user.id()),
+                taskMemberService.findAll(taskId, user.id())
         );
     }
 
@@ -93,10 +89,8 @@ public class AdminTaskController {
             @AuthenticationPrincipal
             AuthenticatedUser user
     ) {
-        var currentUser = userService.findById(user.id());
         var task = taskService.create(taskMapper.toCreateDto(request), request.ownerUserId());
-        return taskMapper
-                .toDetailsResponse(task, taskMemberService.findAll(task.id(), currentUser));
+        return taskMapper.toDetailsResponse(task, taskMemberService.findAll(task.id(), user.id()));
     }
 
     @PatchMapping("/{taskId}")
@@ -114,8 +108,7 @@ public class AdminTaskController {
             @AuthenticationPrincipal
             AuthenticatedUser user
     ) {
-        taskService
-                .update(taskId, taskMapper.toUpdateDto(request), userService.findById(user.id()));
+        taskService.update(taskId, taskMapper.toUpdateDto(request), user.id());
     }
 
     @DeleteMapping("/{taskId}")
@@ -130,6 +123,6 @@ public class AdminTaskController {
             @AuthenticationPrincipal
             AuthenticatedUser user
     ) {
-        taskService.delete(taskId, userService.findById(user.id()));
+        taskService.delete(taskId, user.id());
     }
 }

@@ -14,7 +14,6 @@ import com.team.task_manager.service.security.entity.AuthenticatedUser;
 import com.team.task_manager.service.task.TaskMemberService;
 import com.team.task_manager.service.task.TaskService;
 import com.team.task_manager.service.task.entity.sort.TopNAlgorithm;
-import com.team.task_manager.service.user.UserService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import java.util.List;
@@ -45,7 +44,6 @@ public class TaskController {
     private final TaskMemberService taskMemberService;
     private final TaskMapper taskMapper;
     private final TaskImportReader taskImportReader;
-    private final UserService userService;
 
     @PostMapping(
             value = "/import",
@@ -75,8 +73,8 @@ public class TaskController {
     ) {
         return taskMapper.toListResponse(
                 taskService.findAll(
-                        userService.findById(user.id()), taskMapper.toFilterCriteria(request),
-                        request.sortBy(), request.direction()
+                        user.id(), taskMapper.toFilterCriteria(request), request.sortBy(),
+                        request.direction()
                 )
         );
     }
@@ -92,10 +90,9 @@ public class TaskController {
             @AuthenticationPrincipal
             AuthenticatedUser user
     ) {
-        var currentUser = userService.findById(user.id());
         return taskMapper.toDetailsResponse(
-                taskService.findById(taskId, currentUser),
-                taskMemberService.findAll(taskId, currentUser)
+                taskService.findById(taskId, user.id()),
+                taskMemberService.findAll(taskId, user.id())
         );
     }
 
@@ -110,8 +107,7 @@ public class TaskController {
     ) {
         var createdTask = taskService.create(taskMapper.toCreateDto(request), user.id());
         return taskMapper.toDetailsResponse(
-                createdTask,
-                taskMemberService.findAll(createdTask.id(), userService.findById(user.id()))
+                createdTask, taskMemberService.findAll(createdTask.id(), user.id())
         );
     }
 
@@ -126,7 +122,7 @@ public class TaskController {
             @AuthenticationPrincipal
             AuthenticatedUser user
     ) {
-        return taskMemberService.findAll(taskId, userService.findById(user.id()))
+        return taskMemberService.findAll(taskId, user.id())
                 .stream()
                 .map(taskMapper::toMemberResponse)
                 .toList();
@@ -297,8 +293,7 @@ public class TaskController {
             @AuthenticationPrincipal
             AuthenticatedUser user
     ) {
-        taskService
-                .update(taskId, taskMapper.toUpdateDto(request), userService.findById(user.id()));
+        taskService.update(taskId, taskMapper.toUpdateDto(request), user.id());
     }
 
     @DeleteMapping("/{taskId}")
@@ -313,7 +308,7 @@ public class TaskController {
             @AuthenticationPrincipal
             AuthenticatedUser user
     ) {
-        taskService.delete(taskId, userService.findById(user.id()));
+        taskService.delete(taskId, user.id());
     }
 
     @GetMapping("/top-priority")

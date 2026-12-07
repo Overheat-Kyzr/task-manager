@@ -59,11 +59,12 @@ public class TaskService {
 
     @Transactional(readOnly = true)
     public AlgorithmResult<List<TaskDto>> findAll(
-            UserDto user,
+            Long currentUserId,
             TaskFilterCriteria filterCriteria,
             TaskSortField sortField,
             SortDirection sortDirection
     ) {
+        UserDto user = userService.findById(currentUserId);
         return filterAndSort(
                 taskRepository.findAllByUserId(user.id()), filterCriteria, sortField, sortDirection,
                 SortAlgorithm.MERGE
@@ -72,13 +73,14 @@ public class TaskService {
 
     @Transactional(readOnly = true)
     public AlgorithmResult<List<TaskDto>> findAll(
-            UserDto user,
+            Long currentUserId,
             Long userId,
             TaskFilterCriteria filterCriteria,
             TaskSortField sortField,
             SortDirection sortDirection,
             SortAlgorithm sortAlgorithm
     ) {
+        UserDto user = userService.findById(currentUserId);
         Long participantUserId = user.role() == UserRole.ADMIN ? userId : user.id();
         List<TaskDto> tasks = participantUserId == null
                 ? taskRepository.findAll()
@@ -108,8 +110,9 @@ public class TaskService {
     @Transactional(readOnly = true)
     public TaskDto findById(
             Long taskId,
-            UserDto user
+            Long currentUserId
     ) {
+        UserDto user = userService.findById(currentUserId);
         TaskDto task = requireTask(taskId);
 
         if (user.role() != UserRole.ADMIN) {
@@ -159,8 +162,9 @@ public class TaskService {
     public TaskDto update(
             Long taskId,
             TaskUpdateDto update,
-            UserDto user
+            Long currentUserId
     ) {
+        UserDto user = userService.findById(currentUserId);
         TaskDto task = requireTask(taskId);
         if (user.role() != UserRole.ADMIN) {
             taskMemberService.requireEditor(taskId, user.id());
@@ -182,8 +186,9 @@ public class TaskService {
     @Transactional
     public void delete(
             Long taskId,
-            UserDto user
+            Long currentUserId
     ) {
+        UserDto user = userService.findById(currentUserId);
         if (taskRepository.findById(taskId)
                 .isEmpty()) {
             return;
@@ -209,16 +214,22 @@ public class TaskService {
     public void addDependency(
             Long taskId,
             Long dependencyTaskId,
-            Long userId
+            Long currentUserId
     ) {
+        UserDto user = userService.findById(currentUserId);
         if (taskId.equals(dependencyTaskId)) {
             throw new TaskSelfDependencyException();
         }
 
-        requireTaskEditor(taskId, userId);
+        requireTask(taskId);
+        if (user.role() != UserRole.ADMIN) {
+            taskMemberService.requireEditor(taskId, user.id());
+        }
         taskRepository.findById(dependencyTaskId)
                 .orElseThrow(() -> new TaskNotFoundException(dependencyTaskId));
-        taskMemberService.requireAccess(dependencyTaskId, userId);
+        if (user.role() != UserRole.ADMIN) {
+            taskMemberService.requireAccess(dependencyTaskId, user.id());
+        }
 
         if (taskRepository.dependencyExists(taskId, dependencyTaskId)) {
             throw new TaskDependencyAlreadyExistsException(
@@ -244,9 +255,13 @@ public class TaskService {
     public void deleteDependency(
             Long taskId,
             Long dependencyTaskId,
-            Long userId
+            Long currentUserId
     ) {
-        requireTaskEditor(taskId, userId);
+        UserDto user = userService.findById(currentUserId);
+        requireTask(taskId);
+        if (user.role() != UserRole.ADMIN) {
+            taskMemberService.requireEditor(taskId, user.id());
+        }
 
         if (!taskRepository.deleteDependency(taskId, dependencyTaskId)) {
             throw new TaskDependencyNotFoundException(

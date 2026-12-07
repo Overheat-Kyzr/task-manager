@@ -315,6 +315,164 @@ class AdminTaskControllerTest {
         }
     }
 
+    // Проверяет управление чужими зависимостями админом и запрет циклов
+    @Test
+    void adminCanManageDependenciesWithoutMembership() throws Exception {
+        TaskDto task = createTask(owner, "Task", 5, null);
+        TaskDto dependency = createTask(otherOwner, "Dependency", 5, null);
+
+        mvc.perform(
+                post("/tasks/{id}/dependencies/{dependencyId}", task.id(), dependency.id())
+                        .session(adminSession)
+        )
+                .andExpect(status().isNoContent());
+        assertTrue(tasks.dependencyExists(task.id(), dependency.id()));
+
+        mvc.perform(
+                post("/tasks/{id}/dependencies/{dependencyId}", task.id(), dependency.id())
+                        .session(adminSession)
+        )
+                .andExpect(status().isConflict());
+        mvc.perform(
+                post("/tasks/{id}/dependencies/{dependencyId}", dependency.id(), task.id())
+                        .session(adminSession)
+        )
+                .andExpect(status().isConflict());
+        assertFalse(tasks.dependencyExists(dependency.id(), task.id()));
+        mvc.perform(
+                post("/tasks/{id}/dependencies/{dependencyId}", task.id(), task.id())
+                        .session(adminSession)
+        )
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/tasks/{id}/dependencies/999999999", task.id()).session(adminSession))
+                .andExpect(status().isNotFound());
+
+        mvc.perform(
+                delete("/tasks/{id}/dependencies/{dependencyId}", task.id(), dependency.id())
+                        .session(adminSession)
+        )
+                .andExpect(status().isNoContent());
+        assertFalse(tasks.dependencyExists(task.id(), dependency.id()));
+        mvc.perform(
+                delete("/tasks/{id}/dependencies/{dependencyId}", task.id(), dependency.id())
+                        .session(adminSession)
+        )
+                .andExpect(status().isNotFound());
+        mvc.perform(
+                post("/tasks/999999999/dependencies/{dependencyId}", dependency.id())
+                        .session(adminSession)
+        )
+                .andExpect(status().isNotFound());
+    }
+
+    // Проверяет управление соавторами админом без изменения владельца задачи
+    @Test
+    void adminCanManageMembersWithoutMembership() throws Exception {
+        TaskDto task = createTask(owner, "Task", 5, null);
+        String memberRequest = "{\"userId\":%d,\"role\":\"editor\"}".formatted(otherOwner.id());
+
+        mvc.perform(
+                post("/tasks/{id}/members", task.id()).session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(memberRequest)
+        )
+                .andExpect(status().isCreated());
+        assertEquals(
+                TaskMemberRole.editor, members.findRole(task.id(), otherOwner.id())
+                        .orElseThrow()
+        );
+        mvc.perform(
+                post("/tasks/{id}/members", task.id()).session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(memberRequest)
+        )
+                .andExpect(status().isConflict());
+
+        mvc.perform(
+                patch("/tasks/{id}/members/{userId}", task.id(), otherOwner.id())
+                        .session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role\":\"viewer\"}")
+        )
+                .andExpect(status().isNoContent());
+        assertEquals(
+                TaskMemberRole.viewer, members.findRole(task.id(), otherOwner.id())
+                        .orElseThrow()
+        );
+
+        mvc.perform(
+                patch("/tasks/{id}/members/{userId}", task.id(), owner.id()).session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role\":\"viewer\"}")
+        )
+                .andExpect(status().isBadRequest());
+        mvc.perform(
+                delete("/tasks/{id}/members/{userId}", task.id(), owner.id()).session(adminSession)
+        )
+                .andExpect(status().isBadRequest());
+        assertEquals(
+                TaskMemberRole.owner, members.findRole(task.id(), owner.id())
+                        .orElseThrow()
+        );
+
+        mvc.perform(
+                delete("/tasks/{id}/members/{userId}", task.id(), otherOwner.id())
+                        .session(adminSession)
+        )
+                .andExpect(status().isNoContent());
+        assertTrue(
+                members.findRole(task.id(), otherOwner.id())
+                        .isEmpty()
+        );
+        mvc.perform(
+                post("/tasks/{id}/members", task.id()).session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"userId\":999999999,\"role\":\"editor\"}")
+        )
+                .andExpect(status().isNotFound());
+        mvc.perform(
+                post("/tasks/999999999/members").session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(memberRequest)
+        )
+                .andExpect(status().isNotFound());
+    }
+
+    // Проверяет, что редактор и наблюдатель по-прежнему не управляют соавторами
+    @ParameterizedTest
+    @ValueSource(strings = {"editor", "viewer"})
+    void ordinaryParticipantCannotManageMembers(
+            String role
+    ) throws Exception {
+        TaskDto task = createTask(owner, "Task", 5, null);
+        TaskMemberRole memberRole = TaskMemberRole.valueOf(role);
+        members.add(task.id(), otherOwner.id(), memberRole);
+        MockHttpSession userSession = session(otherOwner);
+
+        mvc.perform(
+                post("/tasks/{id}/members", task.id()).session(userSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"userId\":%d,\"role\":\"editor\"}".formatted(otherOwner.id()))
+        )
+                .andExpect(status().isForbidden());
+        mvc.perform(
+                patch("/tasks/{id}/members/{userId}", task.id(), otherOwner.id())
+                        .session(userSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role\":\"viewer\"}")
+        )
+                .andExpect(status().isForbidden());
+        mvc.perform(
+                delete("/tasks/{id}/members/{userId}", task.id(), otherOwner.id())
+                        .session(userSession)
+        )
+                .andExpect(status().isForbidden());
+        assertEquals(
+                memberRole, members.findRole(task.id(), otherOwner.id())
+                        .orElseThrow()
+        );
+    }
+
     // Проверяет перенос зависимостей при удалении промежуточной задачи
     @Test
     void reconnectsDependenciesAfterDeletion() throws Exception {
@@ -369,7 +527,9 @@ class AdminTaskControllerTest {
     @Test
     void deniesDeletingAnotherUsersTask() {
         TaskDto task = createTask(otherOwner, "Task", 5, null);
-        assertThrows(TaskAccessDeniedException.class, () -> taskService.delete(task.id(), owner));
+        assertThrows(
+                TaskAccessDeniedException.class, () -> taskService.delete(task.id(), owner.id())
+        );
         assertTrue(
                 tasks.findById(task.id())
                         .isPresent()

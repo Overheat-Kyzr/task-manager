@@ -14,7 +14,6 @@ import com.team.task_manager.repository.user.entity.UserRole;
 import com.team.task_manager.service.security.entity.AuthenticatedUser;
 import com.team.task_manager.service.task.TaskMemberService;
 import com.team.task_manager.service.task.TaskService;
-import com.team.task_manager.service.user.UserService;
 import jakarta.validation.Validation;
 import jakarta.validation.ValidatorFactory;
 import java.nio.charset.StandardCharsets;
@@ -49,8 +48,7 @@ class TaskImportControllerTest {
                         taskService,
                         mock(TaskMemberService.class),
                         new TaskMapper(),
-                        reader,
-                        mock(UserService.class)
+                        reader
                 )
         )
                 .setControllerAdvice(new GlobalExceptionHandler())

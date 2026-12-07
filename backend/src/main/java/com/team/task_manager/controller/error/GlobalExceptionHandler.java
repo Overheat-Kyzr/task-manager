@@ -1,5 +1,6 @@
 package com.team.task_manager.controller.error;
 
+import com.team.task_manager.controller.auth.entity.request.LoginRequest;
 import com.team.task_manager.controller.error.entity.response.ErrorResponse;
 import com.team.task_manager.controller.error.entity.response.ValidationErrorResponse;
 import com.team.task_manager.controller.error.exception.auth.UsernameAlreadyExistsException;
@@ -159,13 +160,11 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(AuthenticationException.class)
     @ResponseStatus(HttpStatus.UNAUTHORIZED)
-    public ErrorResponse handleInvalidCredentials(
-            AuthenticationException exception
-    ) {
+    public ErrorResponse handleInvalidCredentials() {
         return new ErrorResponse(
                 HttpStatus.UNAUTHORIZED.value(),
                 "INVALID_CREDENTIALS",
-                "Неверное имя пользователя или пароль"
+                "Неверный логин или пароль"
         );
     }
 
@@ -182,10 +181,15 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public ValidationErrorResponse handleValidationError(
+    public ResponseEntity<?> handleValidationError(
             MethodArgumentNotValidException exception
     ) {
+        if (exception.getBindingResult()
+                .getTarget() instanceof LoginRequest) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(handleInvalidCredentials());
+        }
+
         Map<String, String> fieldErrors = new LinkedHashMap<>();
 
         for (FieldError fieldError : exception.getBindingResult()
@@ -193,12 +197,15 @@ public class GlobalExceptionHandler {
             fieldErrors.putIfAbsent(fieldError.getField(), fieldError.getDefaultMessage());
         }
 
-        return new ValidationErrorResponse(
-                HttpStatus.BAD_REQUEST.value(),
-                "VALIDATION_ERROR",
-                "Переданы некорректные данные",
-                fieldErrors
-        );
+        return ResponseEntity.badRequest()
+                .body(
+                        new ValidationErrorResponse(
+                                HttpStatus.BAD_REQUEST.value(),
+                                "VALIDATION_ERROR",
+                                "Переданы некорректные данные",
+                                fieldErrors
+                        )
+                );
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)

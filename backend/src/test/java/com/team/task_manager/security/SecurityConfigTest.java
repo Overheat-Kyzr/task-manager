@@ -89,6 +89,74 @@ class SecurityConfigTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    // Проверяет единый ответ при неверных или некорректных данных входа
+    @ParameterizedTest
+    @ValueSource(
+            strings = {"{\"username\":\"unknown\",\"password\":\"password123\"}",
+                    "{\"username\":\"egor\",\"password\":\"incorrect\"}",
+                    "{\"username\":\"egor\",\"password\":\"short\"}",
+                    "{\"username\":\"egor\",\"password\":\"\"}",
+                    "{\"username\":\"egor\",\"password\":null}",
+                    "{\"username\":\"\",\"password\":\"password123\"}",
+                    "{\"username\":\"egor\",\"password\":\"password😀\"}", "{}"}
+    )
+    void returnsSameErrorForInvalidLoginCredentials(
+            String body
+    ) throws Exception {
+        PasswordEncoder encoder = context.getBean(PasswordEncoder.class);
+        when(repository.findByUsername("egor")).thenReturn(
+                Optional.of(
+                        new UserDto(
+                                1L,
+                                "egor",
+                                encoder.encode("password123"),
+                                UserRole.USER,
+                                null
+                        )
+                )
+        );
+
+        var result = mvc.perform(
+                post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+        )
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.error").value("INVALID_CREDENTIALS"))
+                .andExpect(jsonPath("$.message").value("Неверный логин или пароль"))
+                .andExpect(jsonPath("$.fieldErrors").doesNotExist())
+                .andReturn();
+
+        org.junit.jupiter.api.Assertions.assertNull(
+                result.getRequest()
+                        .getSession(false)
+        );
+    }
+
+    // Проверяет сохранение ошибок по полям при регистрации
+    @Test
+    void registrationKeepsFieldValidationErrors() throws Exception {
+        mvc.perform(
+                post("/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content("{}")
+        )
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.fieldErrors.username").isString())
+                .andExpect(jsonPath("$.fieldErrors.password").isString());
+    }
+
+    // Проверяет ответ 400 при повреждённом JSON запроса входа
+    @Test
+    void malformedLoginJsonRemainsBadRequest() throws Exception {
+        mvc.perform(
+                post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{")
+        )
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"));
+    }
+
     // Проверяет роль в сессии и запрет административных ручек для USER
     @Test
     void userCanAccessOrdinaryEndpointsButNotAdminEndpoints() throws Exception {

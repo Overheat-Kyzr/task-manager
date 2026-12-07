@@ -50,7 +50,10 @@ paths:
     post:
       security: []
       summary: Войти в систему
-      description: При успешном входе сервер создаёт сессию и возвращает cookie `JSESSIONID`.
+      description: |
+        При успешном входе сервер создаёт сессию и возвращает cookie `JSESSIONID`.
+        Неизвестный логин, неверный пароль и нарушение требований к полям входа
+        возвращают одинаковый ответ 401 (INVALID_CREDENTIALS) с сообщением «Неверный логин или пароль».
       operationId: login
       requestBody:
         required: true
@@ -73,9 +76,21 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserResponse'
         '400':
-          $ref: '#/components/responses/ValidationError'
+          description: Отсутствующее тело или некорректный JSON запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
-          $ref: '#/components/responses/Unauthorized'
+          description: Неверный логин или пароль (INVALID_CREDENTIALS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                status: 401
+                error: INVALID_CREDENTIALS
+                message: Неверный логин или пароль
   /auth/logout:
     post:
       summary: Выйти из системы
@@ -183,6 +198,7 @@ paths:
         Доступно только ADMIN, участие в задачах не требуется.
         Без userId возвращаются задачи всех пользователей, без дублей.
         userId выбирает задачи, в которых пользователь участвует с любой ролью: owner, editor или viewer.
+        Для выбора своих задач администратор передаёт собственный userId.
         Для отсутствующего пользователя возвращается пустой список.
         Остальные фильтры, поля сортировки и формат ответа совпадают с GET /tasks.
         Алгоритм выбирается параметром algorithm: MERGE, QUICK или INSERTION, по умолчанию MERGE.
@@ -253,6 +269,55 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
+  /admin/tasks/top-priority:
+    get:
+      summary: Получить Top N задач для администрирования
+      description: |
+        Доступно только ADMIN, участие в задачах не требуется.
+        Без userId учитываются все задачи, без дублей.
+        userId выбирает задачи, в которых пользователь участвует с любой ролью: owner, editor или viewer.
+        Для выбора своих задач администратор передаёт собственный userId.
+        Для отсутствующего пользователя возвращается пустой список.
+        Учитываются все статусы, включая выполненные и заблокированные зависимостями задачи.
+        Порядок: приоритет по убыванию, дедлайн по возрастанию (без дедлайна — в конце), ID по возрастанию.
+        Если N больше количества задач, возвращаются все выбранные задачи; при отсутствии задач result содержит пустой массив.
+        Алгоритм выбирается параметром algorithm: BST, QUICK, MERGE или INSERTION, по умолчанию BST.
+        BST использует собственное AVL-дерево, остальные варианты — полную сортировку.
+        executionTimeMs включает построение дерева и выбор Top N либо сортировку и выбор Top N.
+        SQL-выборка и сборка ответа в замер не входят.
+      operationId: getAdminTopNPriorityTasks
+      parameters:
+        - $ref: '#/components/parameters/UserIdFilter'
+        - name: n
+          in: query
+          required: false
+          description: Максимальное количество задач
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            default: 5
+        - name: algorithm
+          in: query
+          required: false
+          description: Алгоритм получения Top N
+          schema:
+            type: string
+            enum: [BST, QUICK, MERGE, INSERTION]
+            default: BST
+      responses:
+        '200':
+          description: Задачи в порядке приоритета и время выполнения алгоритма
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskListAlgorithmResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /admin/tasks/{taskId}:
     parameters:
       - $ref: '#/components/parameters/TaskId'
@@ -381,8 +446,8 @@ paths:
         Учитываются все доступные пользователю задачи, включая выполненные и заблокированные зависимостями.
         Порядок: приоритет по убыванию, дедлайн по возрастанию (без дедлайна — в конце), ID по возрастанию.
         Если N больше количества задач, возвращаются все доступные задачи. При отсутствии задач поле `result` содержит пустой массив.
-        BST использует собственное AVL-дерево, остальные варианты — полную сортировку.
-        `executionTimeMs` включает построение дерева и выбор Top N либо сортировку и выбор Top N.
+        Всегда используется BST на основе собственного AVL-дерева; выбор алгоритма недоступен.
+        `executionTimeMs` включает построение дерева и выбор Top N.
       operationId: getTopNPriorityTasks
       parameters:
         - name: n
@@ -394,14 +459,6 @@ paths:
             format: int32
             minimum: 1
             default: 5
-        - name: algorithm
-          in: query
-          required: false
-          description: Алгоритм получения Top N
-          schema:
-            type: string
-            enum: [BST, QUICK, MERGE, INSERTION]
-            default: BST
       responses:
         '200':
           description: Задачи в порядке приоритета
@@ -418,14 +475,33 @@ paths:
       summary: Получить рекомендованный порядок выполнения задач
       description: |
         Возвращает план выполнения доступных пользователю незавершённых задач.
+        Без taskIds учитываются все доступные пользователю задачи.
+        С taskIds рекомендации строятся только по указанным задачам; пустой список возвращает пустой result.
+        Повторяющиеся ID не создают дубликатов; отсутствующие и недоступные пользователю задачи игнорируются.
         Зависимости располагаются раньше зависящих от них задач; выполненные зависимости уже считаются удовлетворёнными.
         Среди задач, которые можно добавить в план, сначала выбирается задача с большим приоритетом,
         затем с более ранним дедлайном (без дедлайна — в конце), затем с меньшим ID.
-        Задачи с недоступными пользователю невыполненными зависимостями и все зависящие от них задачи исключаются.
+        Задачи с невыполненными зависимостями вне выбранного набора (в том числе недоступными пользователю)
+        и все зависящие от них задачи исключаются. Задачи вне списка автоматически не добавляются.
         Положение в плане не означает возможность немедленно завершить задачу: её зависимости должны быть выполнены.
         При отсутствии подходящих задач поле `result` содержит пустой массив. Статусы задач не изменяются.
-        `executionTimeMs` включает весь расчёт рекомендаций после загрузки задач.
+        `executionTimeMs` включает отбор по taskIds и весь расчёт рекомендаций после загрузки задач.
       operationId: getRecommendedTasks
+      parameters:
+        - name: taskIds
+          in: query
+          required: false
+          allowEmptyValue: true
+          description: ID выбранных задач через запятую, например taskIds=1,2,3. Также можно повторять параметр taskIds.
+          style: form
+          explode: false
+          schema:
+            type: array
+            items:
+              type: integer
+              format: int64
+              minimum: 1
+          example: [1, 2, 3]
       responses:
         '200':
           description: Задачи в рекомендованном порядке выполнения
@@ -433,6 +509,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/TaskListAlgorithmResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '409':

@@ -63,20 +63,20 @@ class AdminTaskControllerTest {
 
     private MockMvc mvc;
     private MockHttpSession adminSession;
+    private UserDto admin;
     private UserDto owner;
     private UserDto otherOwner;
 
     @BeforeEach
     void setUp() {
-        UserDto admin = users.create("admin-" + UUID.randomUUID(), "test-hash");
+        UserDto createdAdmin = users.create("admin-" + UUID.randomUUID(), "test-hash");
         dsl.update(USERS)
                 .set(USERS.ROLE, com.team.task_manager.jooq.generated.enums.UserRole.ADMIN)
-                .where(USERS.ID.eq(admin.id()))
+                .where(USERS.ID.eq(createdAdmin.id()))
                 .execute();
-        adminSession = session(
-                users.findById(admin.id())
-                        .orElseThrow()
-        );
+        admin = users.findById(createdAdmin.id())
+                .orElseThrow();
+        adminSession = session(admin);
         owner = users.create("owner-" + UUID.randomUUID(), "test-hash");
         otherOwner = users.create("other-" + UUID.randomUUID(), "test-hash");
         mvc = MockMvcBuilders.webAppContextSetup(context)
@@ -202,6 +202,44 @@ class AdminTaskControllerTest {
         );
     }
 
+    // Проверяет права доступа и валидацию списка задач в рекомендациях
+    @Test
+    void selectedRecommendationsRespectAccessAndValidateIds() throws Exception {
+        TaskDto ownTask = createTask(owner, "Own", 2, null);
+        TaskDto shared = createTask(otherOwner, "Shared", 9, null);
+        TaskDto hidden = createTask(otherOwner, "Hidden", 10, null);
+        members.add(shared.id(), owner.id(), TaskMemberRole.viewer);
+        MockHttpSession userSession = session(owner);
+
+        mvc.perform(
+                get("/tasks/recommended").session(userSession)
+                        .param(
+                                "taskIds", ownTask.id()
+                                        .toString(),
+                                shared.id()
+                                        .toString(),
+                                hidden.id()
+                                        .toString(),
+                                "999999999", shared.id()
+                                        .toString()
+                        )
+        )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.length()").value(2))
+                .andExpect(jsonPath("$.result[0].id").value(shared.id()))
+                .andExpect(jsonPath("$.result[1].id").value(ownTask.id()))
+                .andExpect(jsonPath("$.executionTimeMs").isNumber());
+
+        for (String ids : List.of("0", "-1", "abc")) {
+            mvc.perform(
+                    get("/tasks/recommended").session(userSession)
+                            .param("taskIds", ids)
+            )
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"));
+        }
+    }
+
     // Проверяет выдачу без дублей, все роли участия пользователя и три сортировки
     @Test
     void listsFiltersAndSortsTasks() throws Exception {
@@ -266,6 +304,109 @@ class AdminTaskControllerTest {
         )
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.result").isEmpty());
+    }
+
+    // Проверяет Top N по всем задачам и по участнику, включая самого администратора
+    @ParameterizedTest
+    @ValueSource(strings = {"BST", "QUICK", "MERGE", "INSERTION"})
+    void adminCanSelectTopNAlgorithmAndParticipant(
+            String algorithm
+    ) throws Exception {
+        TaskDto first = createTask(owner, "First", 10, "2026-12-10T12:00:00Z");
+        TaskDto second = createTask(otherOwner, "Second", 10, null);
+        TaskDto ownTask = createTask(admin, "Own", 5, null);
+        members.add(first.id(), admin.id(), TaskMemberRole.viewer);
+
+        mvc.perform(
+                get("/admin/tasks/top-priority").session(adminSession)
+                        .param("n", "2")
+                        .param("algorithm", algorithm)
+        )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.length()").value(2))
+                .andExpect(jsonPath("$.result[0].id").value(first.id()))
+                .andExpect(jsonPath("$.result[1].id").value(second.id()))
+                .andExpect(jsonPath("$.executionTimeMs").isNumber());
+
+        mvc.perform(
+                get("/admin/tasks/top-priority").session(adminSession)
+                        .param(
+                                "userId", admin.id()
+                                        .toString()
+                        )
+                        .param("algorithm", algorithm)
+        )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.length()").value(2))
+                .andExpect(jsonPath("$.result[0].id").value(first.id()))
+                .andExpect(jsonPath("$.result[1].id").value(ownTask.id()));
+
+        mvc.perform(
+                get("/admin/tasks/top-priority").session(adminSession)
+                        .param(
+                                "userId", otherOwner.id()
+                                        .toString()
+                        )
+                        .param("algorithm", algorithm)
+        )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.length()").value(1))
+                .andExpect(jsonPath("$.result[0].id").value(second.id()));
+    }
+
+    // Проверяет выбор сортировки администратором для своих задач
+    @ParameterizedTest
+    @ValueSource(strings = {"MERGE", "QUICK", "INSERTION"})
+    void adminCanSortOwnTasks(
+            String algorithm
+    ) throws Exception {
+        TaskDto ownTask = createTask(admin, "Own", 2, null);
+        TaskDto shared = createTask(owner, "Shared", 9, null);
+        createTask(otherOwner, "Other", 10, null);
+        members.add(shared.id(), admin.id(), TaskMemberRole.editor);
+
+        mvc.perform(
+                get("/admin/tasks").session(adminSession)
+                        .param(
+                                "userId", admin.id()
+                                        .toString()
+                        )
+                        .param("sortBy", "PRIORITY")
+                        .param("direction", "DESC")
+                        .param("algorithm", algorithm)
+        )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.length()").value(2))
+                .andExpect(jsonPath("$.result[0].id").value(shared.id()))
+                .andExpect(jsonPath("$.result[1].id").value(ownTask.id()));
+    }
+
+    // Проверяет пустой Top N без задач и при отсутствии выбранного пользователя
+    @Test
+    void returnsEmptyTopN() throws Exception {
+        mvc.perform(get("/admin/tasks/top-priority").session(adminSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result").isEmpty())
+                .andExpect(jsonPath("$.executionTimeMs").isNumber());
+
+        createTask(owner, "Task", 5, null);
+        mvc.perform(
+                get("/admin/tasks/top-priority").session(adminSession)
+                        .param("userId", "999999999")
+        )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result").isEmpty());
+    }
+
+    // Проверяет валидацию размера Top N, участника и алгоритма
+    @Test
+    void rejectsInvalidTopNParameters() throws Exception {
+        for (String query : List
+                .of("n=0", "n=-1", "n=abc", "userId=0", "userId=bad", "algorithm=UNKNOWN")) {
+            mvc.perform(get("/admin/tasks/top-priority?" + query).session(adminSession))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"));
+        }
     }
 
     // Проверяет пустую выдачу при отсутствии задач
@@ -567,8 +708,8 @@ class AdminTaskControllerTest {
     void restrictsTaskEndpointsToAdmins() throws Exception {
         MockHttpSession userSession = session(owner);
         for (MockHttpServletRequestBuilder request : List.of(
-                get("/admin/tasks"), get("/admin/tasks/1"), post("/admin/tasks"),
-                patch("/admin/tasks/1"), delete("/admin/tasks/1")
+                get("/admin/tasks"), get("/admin/tasks/top-priority"), get("/admin/tasks/1"),
+                post("/admin/tasks"), patch("/admin/tasks/1"), delete("/admin/tasks/1")
         )) {
             mvc.perform(request)
                     .andExpect(status().isUnauthorized());

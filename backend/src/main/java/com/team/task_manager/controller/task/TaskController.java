@@ -320,19 +320,23 @@ public class TaskController {
                     value = 1,
                     message = "N должно быть больше 0"
             )
-            int n,
-            @RequestParam(defaultValue = "BST")
-            TopNAlgorithm algorithm
+            int n
     ) {
-        return taskMapper.toListResponse(taskService.getTopNPriorityTasks(user.id(), n, algorithm));
+        return taskMapper
+                .toListResponse(taskService.getTopNPriorityTasks(user.id(), n, TopNAlgorithm.BST));
     }
 
     @GetMapping("/recommended")
     public AlgorithmResponse<List<TaskListItemResponse>> getRecommended(
+            @RequestParam(required = false)
+            List<@Min(
+                    value = 1,
+                    message = "Идентификатор задачи должен быть положительным"
+            ) Long> taskIds,
             @AuthenticationPrincipal
             AuthenticatedUser user
     ) {
-        return taskMapper.toListResponse(taskService.getRecommendedOrder(user.id()));
+        return taskMapper.toListResponse(taskService.getRecommendedOrder(user.id(), taskIds));
     }
 
     @GetMapping("/search")

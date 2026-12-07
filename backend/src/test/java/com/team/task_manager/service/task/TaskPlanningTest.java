@@ -8,22 +8,29 @@ import com.team.task_manager.jooq.generated.enums.TaskStatus;
 import com.team.task_manager.repository.task.TaskRepository;
 import com.team.task_manager.repository.task.entity.TaskDependencyDto;
 import com.team.task_manager.repository.task.entity.TaskDto;
+import com.team.task_manager.repository.user.entity.UserDto;
+import com.team.task_manager.repository.user.entity.UserRole;
 import com.team.task_manager.service.tag.TagService;
 import com.team.task_manager.service.user.UserService;
 import com.team.task_manager.service.task.entity.sort.TopNAlgorithm;
+import com.team.task_manager.service.task.entity.sort.SortAlgorithm;
 import java.time.OffsetDateTime;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class TaskPlanningTest {
     private final TaskRepository repository = mock(TaskRepository.class);
+    private final UserService userService = mock(UserService.class);
+    private final TaskSorter taskSorter = spy(new TaskSorter());
     private final TaskService service = new TaskService(
             repository,
             mock(TagService.class),
             mock(TaskMemberService.class),
             new TaskFilter(),
-            new TaskSorter(),
-            mock(UserService.class)
+            taskSorter,
+            userService
     );
 
     // Проверяет выдачу N задач с наибольшим приоритетом
@@ -38,6 +45,58 @@ class TaskPlanningTest {
 
         assertEquals(List.of(high, medium), result.result());
         assertTrue(result.executionTimeMs() >= 0);
+    }
+
+    // Проверяет запуск выбранной администратором сортировки для Top N
+    @ParameterizedTest
+    @EnumSource(
+            value = TopNAlgorithm.class,
+            names = {"QUICK", "MERGE", "INSERTION"}
+    )
+    void adminTopNUsesSelectedSortAlgorithm(
+            TopNAlgorithm algorithm
+    ) {
+        when(userService.findById(10L)).thenReturn(
+                new UserDto(
+                        10L,
+                        "admin",
+                        "hash",
+                        UserRole.ADMIN,
+                        null
+                )
+        );
+        TaskDto low = task(1L, 1);
+        TaskDto high = task(2L, 10);
+        when(repository.findAll()).thenReturn(List.of(low, high));
+
+        var result = service.getTopNPriorityTasks(10L, null, 1, algorithm);
+
+        assertEquals(List.of(high), result.result());
+        verify(taskSorter).sort(anyList(), eq(SortAlgorithm.valueOf(algorithm.name())), any());
+        verify(repository, never()).findAllByUserId(any());
+    }
+
+    // Проверяет, что обычный пользователь получает только свои задачи через BST
+    @Test
+    void ordinaryUserCannotOverrideTopNScopeOrAlgorithm() {
+        when(userService.findById(10L)).thenReturn(
+                new UserDto(
+                        10L,
+                        "user",
+                        "hash",
+                        UserRole.USER,
+                        null
+                )
+        );
+        TaskDto task = task(1L, 5);
+        when(repository.findAllByUserId(10L)).thenReturn(List.of(task));
+
+        var result = service.getTopNPriorityTasks(10L, 20L, 1, TopNAlgorithm.QUICK);
+
+        assertEquals(List.of(task), result.result());
+        verify(repository, never()).findAll();
+        verify(repository, never()).findAllByUserId(20L);
+        verifyNoInteractions(taskSorter);
     }
 
     // Проверяет одинаковый порядок Top N для дерева и трёх сортировок
@@ -106,7 +165,7 @@ class TaskPlanningTest {
         when(repository.findAllByUserId(10L))
                 .thenReturn(List.of(dependent, dependency, independent));
 
-        var result = service.getRecommendedOrder(10L);
+        var result = service.getRecommendedOrder(10L, null);
 
         assertEquals(List.of(independent, dependency, dependent), result.result());
         assertTrue(result.executionTimeMs() >= 0);
@@ -130,7 +189,7 @@ class TaskPlanningTest {
                 .thenReturn(List.of(dependent, independent, dependency));
 
         assertEquals(
-                List.of(dependency, dependent, independent), service.getRecommendedOrder(10L)
+                List.of(dependency, dependent, independent), service.getRecommendedOrder(10L, null)
                         .result()
         );
     }
@@ -153,7 +212,7 @@ class TaskPlanningTest {
         when(repository.findAllByUserId(10L)).thenReturn(List.of(completed, active));
 
         assertEquals(
-                List.of(active), service.getRecommendedOrder(10L)
+                List.of(active), service.getRecommendedOrder(10L, null)
                         .result()
         );
     }
@@ -183,7 +242,7 @@ class TaskPlanningTest {
         when(repository.findAllByUserId(10L)).thenReturn(List.of(blocked, dependent, independent));
 
         assertEquals(
-                List.of(independent), service.getRecommendedOrder(10L)
+                List.of(independent), service.getRecommendedOrder(10L, null)
                         .result()
         );
     }
@@ -203,7 +262,7 @@ class TaskPlanningTest {
         when(repository.findAllByUserId(10L)).thenReturn(List.of(active));
 
         assertEquals(
-                List.of(active), service.getRecommendedOrder(10L)
+                List.of(active), service.getRecommendedOrder(10L, null)
                         .result()
         );
     }
@@ -232,7 +291,7 @@ class TaskPlanningTest {
         when(repository.findAllByUserId(10L)).thenReturn(List.of(first, second));
 
         assertThrows(
-                TaskDependencyCycleException.class, () -> service.getRecommendedOrder(10L)
+                TaskDependencyCycleException.class, () -> service.getRecommendedOrder(10L, null)
                         .result()
         );
     }
@@ -243,11 +302,100 @@ class TaskPlanningTest {
         when(repository.findAllByUserId(10L)).thenReturn(List.of());
 
         assertEquals(
-                List.of(), service.getRecommendedOrder(10L)
+                List.of(), service.getRecommendedOrder(10L, null)
                         .result()
         );
         assertEquals(
                 List.of(), service.getTopNPriorityTasks(10L, 3, TopNAlgorithm.BST)
+                        .result()
+        );
+    }
+
+    // Проверяет рекомендации только по выбранным доступным задачам без дублей
+    @Test
+    void recommendsOnlySelectedAvailableTasks() {
+        TaskDto dependency = task(1L, 1);
+        TaskDto dependent = task(2L, 10).withDependencies(
+                List.of(
+                        new TaskDependencyDto(
+                                1L,
+                                "Dependency",
+                                TaskStatus.planned
+                        )
+                )
+        );
+        TaskDto unselected = task(3L, 9);
+        when(repository.findAllByUserId(10L))
+                .thenReturn(List.of(unselected, dependent, dependency));
+
+        var result = service.getRecommendedOrder(10L, List.of(2L, 1L, 2L, 999L));
+
+        assertEquals(List.of(dependency, dependent), result.result());
+        assertTrue(result.executionTimeMs() >= 0);
+        verify(repository, never()).findAll();
+        verify(repository, never()).findById(any());
+    }
+
+    // Проверяет пустые рекомендации при явно пустом списке ID
+    @Test
+    void emptySelectionGivesEmptyRecommendations() {
+        when(repository.findAllByUserId(10L)).thenReturn(List.of(task(1L, 5)));
+
+        assertEquals(
+                List.of(), service.getRecommendedOrder(10L, List.of())
+                        .result()
+        );
+    }
+
+    // Проверяет блокировку цепочки незавершённой зависимостью вне выбранного списка
+    @Test
+    void unselectedUnfinishedDependencyBlocksSelectedChain() {
+        TaskDto dependency = task(1L, 1);
+        TaskDto blocked = task(2L, 10).withDependencies(
+                List.of(
+                        new TaskDependencyDto(
+                                1L,
+                                "Dependency",
+                                TaskStatus.planned
+                        )
+                )
+        );
+        TaskDto dependent = task(3L, 5).withDependencies(
+                List.of(
+                        new TaskDependencyDto(
+                                2L,
+                                "Blocked",
+                                TaskStatus.planned
+                        )
+                )
+        );
+        TaskDto independent = task(4L, 1);
+        when(repository.findAllByUserId(10L))
+                .thenReturn(List.of(dependency, blocked, dependent, independent));
+
+        assertEquals(
+                List.of(independent), service.getRecommendedOrder(10L, List.of(2L, 3L, 4L))
+                        .result()
+        );
+    }
+
+    // Проверяет, что завершённая зависимость вне списка не блокирует выбранную
+    // задачу
+    @Test
+    void completedDependencyOutsideSelectionDoesNotBlockTask() {
+        TaskDto active = task(1L, 5).withDependencies(
+                List.of(
+                        new TaskDependencyDto(
+                                999L,
+                                "Completed",
+                                TaskStatus.completed
+                        )
+                )
+        );
+        when(repository.findAllByUserId(10L)).thenReturn(List.of(active, task(2L, 10)));
+
+        assertEquals(
+                List.of(active), service.getRecommendedOrder(10L, List.of(1L))
                         .result()
         );
     }

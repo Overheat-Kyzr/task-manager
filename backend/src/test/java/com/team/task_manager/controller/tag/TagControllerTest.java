@@ -6,6 +6,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -29,6 +31,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class TagControllerTest {
@@ -86,7 +89,21 @@ class TagControllerTest {
         verify(service).create(name, 7L);
     }
 
-    // Проверяет обязательное, непустое название и ограничение длины тега
+    // Проверяет переименование тега текущим пользователем и пустой ответ 204
+    @Test
+    void updatesTagForCurrentUser() throws Exception {
+        String name = "Т".repeat(50);
+        mockMvc.perform(
+                patch("/tags/9").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"%s\"}".formatted(name))
+        )
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+
+        verify(service).update(9L, name, 7L);
+    }
+
+    // Проверяет обязательное название и ограничение длины при создании и изменении
     @ParameterizedTest
     @ValueSource(
             strings = {"{}", "{\"name\":null}", "{\"name\":\"\"}", "{\"name\":\"   \"}",
@@ -95,13 +112,15 @@ class TagControllerTest {
     void rejectsInvalidTagName(
             String body
     ) throws Exception {
-        mockMvc.perform(
-                post("/tags").contentType(MediaType.APPLICATION_JSON)
-                        .content(body)
-        )
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"))
-                .andExpect(jsonPath("$.fieldErrors.name").isString());
+        for (MockHttpServletRequestBuilder request : List.of(post("/tags"), patch("/tags/9"))) {
+            mockMvc.perform(
+                    request.contentType(MediaType.APPLICATION_JSON)
+                            .content(body)
+            )
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"))
+                    .andExpect(jsonPath("$.fieldErrors.name").isString());
+        }
 
         verifyNoInteractions(service);
     }

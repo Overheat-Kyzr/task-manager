@@ -959,6 +959,51 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /tags/{tagId}:
+    parameters:
+      - $ref: '#/components/parameters/TagId'
+    patch:
+      summary: Переименовать личный тег
+      description: |
+        Доступно только владельцу личного тега, включая администратора для его собственных тегов.
+        Чужие и общие теги через эту ручку переименовывать нельзя.
+        Название обязательно, от 1 до 50 символов. Пробелы по краям удаляются перед сохранением.
+        Занятое название у того же владельца возвращает 409 без учёта регистра и пробелов по краям.
+        Совпадение с общим тегом или тегом другого пользователя разрешено.
+        Повторное сохранение собственного названия разрешено.
+        Идентификатор, владелец и привязки к задачам сохраняются; задачи отображают новое название.
+      operationId: updateTag
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTagRequest'
+      responses:
+        '204':
+          description: Название тега обновлено
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Тег общий или принадлежит другому пользователю (TAG_ACCESS_DENIED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Тег не найден (TAG_NOT_FOUND)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Личный тег с таким названием уже существует (TAG_ALREADY_EXISTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /admin/tags:
     get:
       summary: Получить полный каталог тегов с владельцами
@@ -1149,6 +1194,17 @@ components:
         enum: [QUICK, INSERTION, MERGE]
         default: MERGE
   schemas:
+    UpdateTagRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: Новое непустое название тега; пробелы по краям удаляются перед сохранением
+          example: Учебный проект
     CreateTagRequest:
       type: object
       additionalProperties: false

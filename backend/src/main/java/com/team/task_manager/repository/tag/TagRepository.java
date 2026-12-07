@@ -11,6 +11,11 @@ public interface TagRepository {
             Long ownerUserId
     );
 
+    boolean update(
+            Long tagId,
+            String name
+    );
+
     List<TagWithOwnerDto> findAll();
 
     List<TagWithOwnerDto> findAll(

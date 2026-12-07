@@ -33,6 +33,17 @@ public class JooqTagRepository implements TagRepository {
     }
 
     @Override
+    public boolean update(
+            Long tagId,
+            String name
+    ) {
+        return dsl.update(TAGS)
+                .set(TAGS.NAME, name)
+                .where(TAGS.ID.eq(tagId))
+                .execute() == 1;
+    }
+
+    @Override
     public List<TagWithOwnerDto> findAll() {
         return dsl.select(TAGS.ID, TAGS.NAME, TAGS.OWNER_USER_ID, USERS.USERNAME)
                 .from(TAGS)

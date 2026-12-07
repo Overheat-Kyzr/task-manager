@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.dao.DuplicateKeyException;
 
 class TagServiceTest {
     private final TagRepository repository = mock(TagRepository.class);
@@ -61,6 +62,95 @@ class TagServiceTest {
         when(repository.create("Курсовая", 7L)).thenReturn(Optional.empty());
 
         assertThrows(TagAlreadyExistsException.class, () -> service.create("Курсовая", 7L));
+    }
+
+    // Проверяет переименование собственного тега и удаление пробелов по краям
+    @Test
+    void updatesOwnTag() {
+        when(repository.findById(1L)).thenReturn(
+                Optional.of(
+                        new TagWithOwnerDto(
+                                1L,
+                                "Тег",
+                                7L,
+                                "egor"
+                        )
+                )
+        );
+        when(repository.update(1L, "Новое название")).thenReturn(true);
+
+        service.update(1L, "  Новое название  ", 7L);
+
+        verify(repository).update(1L, "Новое название");
+    }
+
+    // Проверяет запрет переименования чужого и общего тега без записи в БД
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(longs = {8L})
+    void rejectsUpdatingForeignAndSharedTags(
+            Long ownerUserId
+    ) {
+        when(repository.findById(1L)).thenReturn(
+                Optional.of(
+                        new TagWithOwnerDto(
+                                1L,
+                                "Тег",
+                                ownerUserId,
+                                null
+                        )
+                )
+        );
+
+        assertThrows(
+                TagAccessDeniedException.class, () -> service.update(1L, "Новое название", 7L)
+        );
+        verify(repository, never()).update(anyLong(), anyString());
+    }
+
+    // Проверяет ошибку при переименовании отсутствующего тега
+    @Test
+    void rejectsUpdatingMissingTag() {
+        when(repository.findById(1L)).thenReturn(Optional.empty());
+
+        assertThrows(TagNotFoundException.class, () -> service.update(1L, "Новое название", 7L));
+        verify(repository, never()).update(anyLong(), anyString());
+    }
+
+    // Проверяет ошибку, если тег удалён после проверки существования
+    @Test
+    void rejectsUpdateAfterDeletion() {
+        when(repository.findById(1L)).thenReturn(
+                Optional.of(
+                        new TagWithOwnerDto(
+                                1L,
+                                "Тег",
+                                7L,
+                                "egor"
+                        )
+                )
+        );
+        when(repository.update(1L, "Новое название")).thenReturn(false);
+
+        assertThrows(TagNotFoundException.class, () -> service.update(1L, "Новое название", 7L));
+    }
+
+    // Проверяет преобразование конфликта уникальности БД в ошибку дублирования тега
+    @Test
+    void rejectsDuplicateNameOnUpdate() {
+        when(repository.findById(1L)).thenReturn(
+                Optional.of(
+                        new TagWithOwnerDto(
+                                1L,
+                                "Тег",
+                                7L,
+                                "egor"
+                        )
+                )
+        );
+        when(repository.update(1L, "Занято")).thenThrow(new DuplicateKeyException("duplicate"));
+
+        assertThrows(TagAlreadyExistsException.class, () -> service.update(1L, "Занято", 7L));
     }
 
     // Проверяет получение тегов для назначения от имени текущего пользователя

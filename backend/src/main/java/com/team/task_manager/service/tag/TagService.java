@@ -12,6 +12,7 @@ import com.team.task_manager.service.tag.entity.TagScope;
 import com.team.task_manager.service.user.UserService;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,6 +29,26 @@ public class TagService {
     ) {
         return tagRepository.create(name.trim(), userId)
                 .orElseThrow(TagAlreadyExistsException::new);
+    }
+
+    @Transactional
+    public void update(
+            Long tagId,
+            String name,
+            Long userId
+    ) {
+        TagWithOwnerDto tag = findById(tagId);
+        if (!userId.equals(tag.ownerUserId())) {
+            throw new TagAccessDeniedException(tagId);
+        }
+
+        try {
+            if (!tagRepository.update(tagId, name.trim())) {
+                throw new TagNotFoundException(tagId);
+            }
+        } catch (DuplicateKeyException exception) {
+            throw new TagAlreadyExistsException();
+        }
     }
 
     @Transactional(readOnly = true)

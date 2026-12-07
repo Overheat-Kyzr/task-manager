@@ -33,6 +33,14 @@ public class TaskFilter {
                                         || task.deadline() != null && !task.deadline()
                                                 .isAfter(criteria.deadlineTo())
                         )
+                        .filter(
+                                task -> criteria.tagIds() == null || task.tags()
+                                        .stream()
+                                        .anyMatch(
+                                                tag -> criteria.tagIds()
+                                                        .contains(tag.id())
+                                        )
+                        )
                         .toList();
     }
 }

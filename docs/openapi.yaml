@@ -212,6 +212,7 @@ paths:
         - $ref: '#/components/parameters/PriorityFilter'
         - $ref: '#/components/parameters/DeadlineFromFilter'
         - $ref: '#/components/parameters/DeadlineToFilter'
+        - $ref: '#/components/parameters/TagIdsFilter'
         - $ref: '#/components/parameters/SortBy'
         - $ref: '#/components/parameters/SortDirection'
         - $ref: '#/components/parameters/SortAlgorithm'
@@ -404,6 +405,7 @@ paths:
         - $ref: '#/components/parameters/PriorityFilter'
         - $ref: '#/components/parameters/DeadlineFromFilter'
         - $ref: '#/components/parameters/DeadlineToFilter'
+        - $ref: '#/components/parameters/TagIdsFilter'
         - $ref: '#/components/parameters/SortBy'
         - $ref: '#/components/parameters/SortDirection'
       responses:
@@ -1189,6 +1191,28 @@ components:
         type: string
         format: date-time
         example: '2026-10-31T23:59:59Z'
+    TagIdsFilter:
+      name: tagIds
+      in: query
+      required: false
+      style: form
+      explode: true
+      description: |
+        Идентификаторы тегов: tagIds=1&tagIds=2 или tagIds=1,2.
+        Задача должна содержать хотя бы один выбранный тег (OR).
+        Остальные фильтры применяются одновременно с фильтром тегов (AND).
+        Отсутствующий параметр или пустой список не ограничивают выборку; повторяющиеся ID игнорируются.
+        Сравнение идёт по ID, а не по названию или владельцу тега.
+        Можно использовать чужие теги совместных задач; доступ к самим задачам не расширяется.
+        Неизвестные положительные ID не дают совпадений, некорректные ID возвращают 400.
+        Теги для фильтрации доступны через GET /tags?scope=VISIBLE, полный каталог администратора — GET /admin/tags.
+      schema:
+        type: array
+        items:
+          type: integer
+          format: int64
+          minimum: 1
+      example: [1, 2]
     SortBy:
       name: sortBy
       in: query

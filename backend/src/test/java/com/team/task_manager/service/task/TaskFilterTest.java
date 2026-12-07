@@ -1,12 +1,15 @@
 package com.team.task_manager.service.task;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 import com.team.task_manager.jooq.generated.enums.TaskStatus;
 import com.team.task_manager.repository.task.entity.TaskDto;
+import com.team.task_manager.repository.tag.entity.TagDto;
 import com.team.task_manager.service.task.entity.filter.TaskFilterCriteria;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class TaskFilterTest {
@@ -46,7 +49,83 @@ class TaskFilterTest {
                 null
         );
 
-        assertEquals(tasks, filter.filter(tasks, criteria));
+        assertSame(tasks, filter.filter(tasks, criteria));
+    }
+
+    // Проверяет быстрый возврат исходного списка при пустом выборе тегов
+    @Test
+    void ignoresEmptyTagSelection() {
+        var criteria = new TaskFilterCriteria(
+                null,
+                null,
+                null,
+                null,
+                Set.of()
+        );
+
+        assertSame(tasks, filter.filter(tasks, criteria));
+    }
+
+    // Проверяет отбор по любому выбранному ID без дублей и смешивания одноимённых
+    // тегов
+    @Test
+    void filtersByAnySelectedTagId() {
+        TagDto firstTag = new TagDto(
+                1L,
+                "Работа"
+        );
+        TagDto secondTag = new TagDto(
+                2L,
+                "Работа"
+        );
+        TaskDto first = planned.withTags(List.of(firstTag, secondTag));
+        TaskDto second = completed.withTags(List.of(secondTag));
+        List<TaskDto> taggedTasks = List.of(first, second, planned);
+
+        assertEquals(
+                List.of(first), filter.filter(
+                        taggedTasks, new TaskFilterCriteria(
+                                null,
+                                null,
+                                null,
+                                null,
+                                Set.of(1L)
+                        )
+                )
+        );
+        assertEquals(
+                List.of(first, second), filter.filter(
+                        taggedTasks, new TaskFilterCriteria(
+                                null,
+                                null,
+                                null,
+                                null,
+                                Set.of(1L, 2L)
+                        )
+                )
+        );
+        assertEquals(
+                List.of(), filter.filter(
+                        taggedTasks, new TaskFilterCriteria(
+                                null,
+                                null,
+                                null,
+                                null,
+                                Set.of(999L)
+                        )
+                )
+        );
+        assertEquals(
+                List.of(), filter.filter(
+                        List.of(), new TaskFilterCriteria(
+                                null,
+                                null,
+                                null,
+                                null,
+                                Set.of(1L)
+                        )
+                )
+        );
     }
 
     // Проверяет отбор задач по статусу
@@ -101,16 +180,26 @@ class TaskFilterTest {
         assertEquals(List.of(), filter.filter(tasks, criteria));
     }
 
-    // Проверяет совместное применение статуса, приоритета и диапазона дат
+    // Проверяет совместное применение тегов, статуса, приоритета и диапазона дат
     @Test
     void combinesAllFilters() {
         var criteria = new TaskFilterCriteria(
                 TaskStatus.planned,
                 5,
                 deadline.minusDays(1),
-                deadline.plusDays(1)
+                deadline.plusDays(1),
+                Set.of(1L)
         );
+        TagDto tag = new TagDto(
+                1L,
+                "Курсовая"
+        );
+        TaskDto taggedPlanned = planned.withTags(List.of(tag));
+        TaskDto taggedCompleted = completed.withTags(List.of(tag));
 
-        assertEquals(List.of(planned), filter.filter(tasks, criteria));
+        assertEquals(
+                List.of(taggedPlanned),
+                filter.filter(List.of(planned, taggedPlanned, taggedCompleted), criteria)
+        );
     }
 }

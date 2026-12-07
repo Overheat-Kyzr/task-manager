@@ -29,6 +29,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
@@ -836,6 +837,131 @@ class AdminTaskControllerTest {
                     .andExpect(status().isUnauthorized());
             mvc.perform(request.session(userSession))
                     .andExpect(status().isForbidden());
+        }
+    }
+
+    // Проверяет выбор своих и чужих видимых тегов без доступа к закрытым задачам
+    @ParameterizedTest
+    @EnumSource(
+            value = TaskMemberRole.class,
+            names = {"editor", "viewer"}
+    )
+    void filtersAccessibleTasksByForeignTag(
+            TaskMemberRole role
+    ) throws Exception {
+        TaskDto own = createTask(owner, "Own", 3, null);
+        createTask(owner, "Without tag", 5, null);
+        TaskDto shared = createTask(otherOwner, "Shared", 5, null);
+        TaskDto hidden = createTask(otherOwner, "Hidden", 5, null);
+        members.add(shared.id(), owner.id(), role);
+        Long ownTagId = tags.create("Курсовая", owner.id())
+                .orElseThrow()
+                .id();
+        Long tagId = tags.create("Курсовая", otherOwner.id())
+                .orElseThrow()
+                .id();
+        tasks.addTag(own.id(), ownTagId);
+        tasks.addTag(shared.id(), tagId);
+        tasks.addTag(hidden.id(), tagId);
+
+        mvc.perform(
+                get("/tasks").param("tagIds", tagId.toString())
+                        .session(session(owner))
+        )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.length()").value(1))
+                .andExpect(jsonPath("$.result[0].id").value(shared.id()));
+
+        mvc.perform(
+                get("/tasks").param("tagIds", ownTagId + "," + tagId)
+                        .param("sortBy", "NAME")
+                        .param("direction", "DESC")
+                        .session(session(owner))
+        )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.length()").value(2))
+                .andExpect(jsonPath("$.result[0].id").value(shared.id()))
+                .andExpect(jsonPath("$.result[1].id").value(own.id()));
+        mvc.perform(
+                get("/tasks").param("tagIds", ownTagId.toString(), tagId.toString())
+                        .param("priority", "3")
+                        .param("status", "planned")
+                        .session(session(owner))
+        )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.length()").value(1))
+                .andExpect(jsonPath("$.result[0].id").value(own.id()));
+        mvc.perform(
+                get("/tasks").param("tagIds", "999999999")
+                        .session(session(owner))
+        )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result").isEmpty());
+
+        members.delete(shared.id(), owner.id());
+        mvc.perform(
+                get("/tasks").param("tagIds", tagId.toString())
+                        .session(session(owner))
+        )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result").isEmpty());
+    }
+
+    // Проверяет фильтрацию всех задач админом, выбор участника и сортировку
+    // результата
+    @Test
+    void adminFiltersAllTasksByTag() throws Exception {
+        TaskDto first = createTask(owner, "A", 5, null);
+        TaskDto second = createTask(otherOwner, "B", 5, null);
+        createTask(owner, "Without tag", 5, null);
+        Long tagId = tags.create("Личный тег", owner.id())
+                .orElseThrow()
+                .id();
+        tasks.addTag(first.id(), tagId);
+        tasks.addTag(second.id(), tagId);
+
+        mvc.perform(
+                get("/admin/tasks").param("tagIds", tagId.toString())
+                        .param("sortBy", "NAME")
+                        .param("direction", "DESC")
+                        .param("algorithm", "QUICK")
+                        .session(adminSession)
+        )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.length()").value(2))
+                .andExpect(jsonPath("$.result[0].id").value(second.id()))
+                .andExpect(jsonPath("$.result[1].id").value(first.id()));
+        mvc.perform(
+                get("/admin/tasks").param("tagIds", tagId.toString())
+                        .param(
+                                "userId", owner.id()
+                                        .toString()
+                        )
+                        .session(adminSession)
+        )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.length()").value(1))
+                .andExpect(jsonPath("$.result[0].id").value(first.id()));
+        mvc.perform(
+                get("/tasks").param("tagIds", tagId.toString())
+                        .session(adminSession)
+        )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result").isEmpty());
+    }
+
+    // Проверяет отказ при некорректных ID тегов в обычной и административной выдаче
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1", "bad", "1,bad", "1,", "9223372036854775808"})
+    void rejectsInvalidTagFilterIds(
+            String tagIds
+    ) throws Exception {
+        for (String url : List.of("/tasks", "/admin/tasks")) {
+            mvc.perform(
+                    get(url).param("tagIds", tagIds)
+                            .session(adminSession)
+            )
+                    .andExpect(status().isBadRequest());
         }
     }
 

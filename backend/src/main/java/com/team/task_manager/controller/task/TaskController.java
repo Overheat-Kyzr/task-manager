@@ -328,10 +328,15 @@ public class TaskController {
 
     @GetMapping("/recommended")
     public AlgorithmResponse<List<TaskListItemResponse>> getRecommended(
+            @RequestParam(required = false)
+            List<@Min(
+                    value = 1,
+                    message = "Идентификатор задачи должен быть положительным"
+            ) Long> taskIds,
             @AuthenticationPrincipal
             AuthenticatedUser user
     ) {
-        return taskMapper.toListResponse(taskService.getRecommendedOrder(user.id()));
+        return taskMapper.toListResponse(taskService.getRecommendedOrder(user.id(), taskIds));
     }
 
     @GetMapping("/search")

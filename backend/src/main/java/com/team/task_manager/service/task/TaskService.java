@@ -396,10 +396,20 @@ public class TaskService {
 
     @Transactional(readOnly = true)
     public AlgorithmResult<List<TaskDto>> getRecommendedOrder(
-            Long userId
+            Long userId,
+            List<Long> taskIds
     ) {
         List<TaskDto> allTasks = taskRepository.findAllByUserId(userId);
-        return AlgorithmTimer.measure(() -> buildRecommendedOrder(allTasks));
+        return AlgorithmTimer.measure(() -> {
+            if (taskIds == null) {
+                return buildRecommendedOrder(allTasks);
+            }
+            Set<Long> selectedIds = new HashSet<>(taskIds);
+            List<TaskDto> selectedTasks = allTasks.stream()
+                    .filter(task -> selectedIds.contains(task.id()))
+                    .toList();
+            return buildRecommendedOrder(selectedTasks);
+        });
     }
 
     private List<TaskDto> buildRecommendedOrder(

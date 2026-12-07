@@ -97,7 +97,7 @@ class TaskControllerTest {
     void rejectsMalformedAndMissingRequestParametersWithoutCallingService() throws Exception {
         for (String url : new String[]{"/tasks?priority=abc", "/tasks?status=unknown",
                 "/tasks?deadlineFrom=xxx", "/tasks/abc", "/tasks/search",
-                "/tasks/top-priority?n=abc"}) {
+                "/tasks/top-priority?n=abc", "/tasks/recommended?taskIds=abc"}) {
             mockMvc.perform(get(url))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.status").value(400))
@@ -481,7 +481,7 @@ class TaskControllerTest {
         when(taskService.searchTasksByName(USER_ID, "Task")).thenReturn(timedTasks);
         when(taskService.getTopNPriorityTasks(USER_ID, 5, TopNAlgorithm.BST))
                 .thenReturn(timedTasks);
-        when(taskService.getRecommendedOrder(USER_ID)).thenReturn(timedTasks);
+        when(taskService.getRecommendedOrder(USER_ID, null)).thenReturn(timedTasks);
 
         for (String url : new String[]{"/tasks", "/tasks/search?name=Task", "/tasks/top-priority",
                 "/tasks/recommended"}) {
@@ -493,6 +493,43 @@ class TaskControllerTest {
                     .andExpect(jsonPath("$.result[0].members").doesNotExist())
                     .andExpect(jsonPath("$.executionTimeMs").value(1.42));
         }
+    }
+
+    // Проверяет передачу выбранных ID задач в сервис рекомендаций
+    @ParameterizedTest
+    @ValueSource(strings = {"taskIds=20,21", "taskIds=20&taskIds=21"})
+    void passesSelectedTasksToRecommendations(
+            String query
+    ) throws Exception {
+        when(taskService.getRecommendedOrder(USER_ID, java.util.List.of(20L, 21L))).thenReturn(
+                new AlgorithmResult<>(
+                        java.util.List.of(),
+                        0
+                )
+        );
+
+        mockMvc.perform(get("/tasks/recommended?" + query))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result").isEmpty());
+
+        verify(taskService).getRecommendedOrder(USER_ID, java.util.List.of(20L, 21L));
+    }
+
+    // Проверяет, что пустой список ID не заменяется отсутствующим параметром
+    @Test
+    void passesEmptySelectionToRecommendations() throws Exception {
+        when(taskService.getRecommendedOrder(USER_ID, java.util.List.of())).thenReturn(
+                new AlgorithmResult<>(
+                        java.util.List.of(),
+                        0
+                )
+        );
+
+        mockMvc.perform(get("/tasks/recommended?taskIds="))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result").isEmpty());
+
+        verify(taskService).getRecommendedOrder(USER_ID, java.util.List.of());
     }
 
     // Проверяет отказ при дробном приоритете до вызова сервиса

@@ -202,6 +202,44 @@ class AdminTaskControllerTest {
         );
     }
 
+    // Проверяет права доступа и валидацию списка задач в рекомендациях
+    @Test
+    void selectedRecommendationsRespectAccessAndValidateIds() throws Exception {
+        TaskDto ownTask = createTask(owner, "Own", 2, null);
+        TaskDto shared = createTask(otherOwner, "Shared", 9, null);
+        TaskDto hidden = createTask(otherOwner, "Hidden", 10, null);
+        members.add(shared.id(), owner.id(), TaskMemberRole.viewer);
+        MockHttpSession userSession = session(owner);
+
+        mvc.perform(
+                get("/tasks/recommended").session(userSession)
+                        .param(
+                                "taskIds", ownTask.id()
+                                        .toString(),
+                                shared.id()
+                                        .toString(),
+                                hidden.id()
+                                        .toString(),
+                                "999999999", shared.id()
+                                        .toString()
+                        )
+        )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.length()").value(2))
+                .andExpect(jsonPath("$.result[0].id").value(shared.id()))
+                .andExpect(jsonPath("$.result[1].id").value(ownTask.id()))
+                .andExpect(jsonPath("$.executionTimeMs").isNumber());
+
+        for (String ids : List.of("0", "-1", "abc")) {
+            mvc.perform(
+                    get("/tasks/recommended").session(userSession)
+                            .param("taskIds", ids)
+            )
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"));
+        }
+    }
+
     // Проверяет выдачу без дублей, все роли участия пользователя и три сортировки
     @Test
     void listsFiltersAndSortsTasks() throws Exception {

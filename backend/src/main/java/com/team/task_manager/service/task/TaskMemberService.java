@@ -13,6 +13,7 @@ import com.team.task_manager.service.user.UserService;
 import com.team.task_manager.repository.user.entity.UserDto;
 import com.team.task_manager.repository.user.entity.UserRole;
 import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -82,6 +83,27 @@ public class TaskMemberService {
         }
     }
 
+    @Transactional(readOnly = true)
+    public boolean checkDeletionAccess(
+            Long taskId,
+            Long currentUserId,
+            TaskMemberRole requiredRole
+    ) {
+        UserDto user = userService.findById(currentUserId);
+        if (user.role() == UserRole.ADMIN) {
+            return true;
+        }
+
+        Optional<TaskMemberRole> role = taskMemberRepository.findRole(taskId, user.id());
+        if (role.isEmpty()) {
+            return false;
+        }
+        if (role.get() != TaskMemberRole.owner && role.get() != requiredRole) {
+            throw new TaskAccessDeniedException(taskId);
+        }
+        return true;
+    }
+
     @Transactional
     public void add(
             Long taskId,
@@ -139,25 +161,19 @@ public class TaskMemberService {
             Long userId,
             Long currentUserId
     ) {
-        requireTaskOwner(taskId, currentUserId);
+        if (!checkDeletionAccess(taskId, currentUserId, TaskMemberRole.owner)) {
+            return;
+        }
 
-        TaskMemberRole currentRole = taskMemberRepository.findRole(taskId, userId)
-                .orElseThrow(
-                        () -> new TaskMemberNotFoundException(
-                                taskId,
-                                userId
-                        )
-                );
-        if (currentRole == TaskMemberRole.owner) {
+        Optional<TaskMemberRole> currentRole = taskMemberRepository.findRole(taskId, userId);
+        if (currentRole.isEmpty()) {
+            return;
+        }
+        if (currentRole.get() == TaskMemberRole.owner) {
             throw new InvalidTaskMemberRoleException();
         }
 
-        if (!taskMemberRepository.delete(taskId, userId)) {
-            throw new TaskMemberNotFoundException(
-                    taskId,
-                    userId
-            );
-        }
+        taskMemberRepository.delete(taskId, userId);
     }
 
     private void requireTask(

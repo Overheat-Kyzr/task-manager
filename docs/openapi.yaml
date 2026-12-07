@@ -710,10 +710,12 @@ paths:
         Перед удалением прямые зависимости задачи назначаются всем задачам,
         которые напрямую зависели от неё. Существующие связи не дублируются. Удаление
         доступно владельцу и администратору, которому участие в задаче не требуется.
+        Если задача отсутствует или у обычного пользователя нет записи об участии,
+        возвращается 204 без изменений. Редактор и наблюдатель получают 403.
       operationId: deleteTask
       responses:
         '204':
-          description: Задача удалена
+          description: Задача удалена или удаление не требуется; без участия изменений нет
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -760,22 +762,19 @@ paths:
         Задача `taskId` перестанет зависеть от задачи `dependencyTaskId`. Операция
         доступна владельцу и редактору задачи `taskId`, а также администратору
         независимо от участия в задаче.
+        Отсутствие задачи или зависимости не вызывает ошибку. Если у обычного
+        пользователя нет записи об участии, возвращается 204 без изменений.
+        Наблюдатель получает 403.
       operationId: deleteTaskDependency
       responses:
         '204':
-          description: Зависимость удалена
+          description: Зависимость удалена или уже отсутствует; без участия изменений нет
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
-        '404':
-          description: Задача или зависимость не найдена
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
   /tasks/{taskId}/members:
     parameters:
       - $ref: '#/components/parameters/TaskId'
@@ -873,10 +872,13 @@ paths:
       description: >-
         Доступно владельцу и администратору. Удалять владельца из участников
         нельзя, в том числе администратору. Пользователь и задача не удаляются.
+        Отсутствие задачи или участника не вызывает ошибку. Если у обычного
+        пользователя нет записи об участии, возвращается 204 без изменений.
+        Редактор и наблюдатель получают 403.
       operationId: deleteTaskMember
       responses:
         '204':
-          description: Доступ участника удалён
+          description: Доступ участника удалён или уже отсутствует; без участия изменений нет
         '400':
           description: Нельзя удалить владельца задачи
           content:
@@ -887,12 +889,6 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
-        '404':
-          description: Задача или участник не найдены
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
   /tags:
     post:
       summary: Создать личный тег
@@ -1088,23 +1084,23 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
     delete:
       summary: Удалить тег у задачи
-      description: Операция доступна владельцу и редактору задачи, а также администратору независимо от участия в задаче. Можно снять любой прикреплённый тег, включая чужой личный. Сам тег из справочника не удаляется. Повторное удаление связи с существующим тегом возвращает 204.
+      description: >-
+        Операция доступна владельцу и редактору задачи, а также администратору
+        независимо от участия в задаче. Можно снять любой прикреплённый тег,
+        включая чужой личный. Сам тег из справочника не удаляется.
+        Отсутствие задачи, тега или привязки не вызывает ошибку, возвращается 204.
+        Если у обычного пользователя нет записи об участии, возвращается 204
+        без изменений. Наблюдатель получает 403.
       operationId: deleteTaskTag
       responses:
         '204':
-          description: Тег удалён у задачи
+          description: Привязка тега удалена или уже отсутствует; без участия изменений нет
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
-        '404':
-          description: Задача или тег не найдены
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
 components:
   securitySchemes:
     sessionCookie:

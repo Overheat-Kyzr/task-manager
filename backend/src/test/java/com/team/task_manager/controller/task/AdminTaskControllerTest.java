@@ -18,7 +18,6 @@ import com.team.task_manager.repository.user.UserRepository;
 import com.team.task_manager.repository.user.entity.UserDto;
 import com.team.task_manager.service.security.entity.AuthenticatedUser;
 import com.team.task_manager.service.task.TaskService;
-import com.team.task_manager.controller.error.exception.task.TaskAccessDeniedException;
 import jakarta.servlet.Filter;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -505,7 +504,7 @@ class AdminTaskControllerTest {
                 delete("/tasks/{id}/dependencies/{dependencyId}", task.id(), dependency.id())
                         .session(adminSession)
         )
-                .andExpect(status().isNotFound());
+                .andExpect(status().isNoContent());
         mvc.perform(
                 post("/tasks/999999999/dependencies/{dependencyId}", dependency.id())
                         .session(adminSession)
@@ -538,8 +537,7 @@ class AdminTaskControllerTest {
                         .isPresent()
         );
         mvc.perform(delete("/tasks/{id}/tags/999999999", task.id()).session(adminSession))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error").value("TAG_NOT_FOUND"));
+                .andExpect(status().isNoContent());
     }
 
     // Проверяет, что админ получает одноимённые общие и личные теги с владельцами
@@ -656,7 +654,7 @@ class AdminTaskControllerTest {
         );
     }
 
-    // Проверяет запрет изменения тегов посторонним пользователем и наблюдателем
+    // Проверяет сохранение тега: без участия DELETE даёт 204, наблюдателю — 403
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void deniesTagChangesWithoutEditorRole(
@@ -677,7 +675,7 @@ class AdminTaskControllerTest {
 
         tasks.addTag(task.id(), tagId);
         mvc.perform(delete("/tasks/{id}/tags/{tagId}", task.id(), tagId).session(userSession))
-                .andExpect(status().isForbidden());
+                .andExpect(viewer ? status().isForbidden() : status().isNoContent());
         assertTrue(tasks.taskTagExists(task.id(), tagId));
     }
 
@@ -741,6 +739,11 @@ class AdminTaskControllerTest {
                         .isEmpty()
         );
         mvc.perform(
+                delete("/tasks/{id}/members/{userId}", task.id(), otherOwner.id())
+                        .session(adminSession)
+        )
+                .andExpect(status().isNoContent());
+        mvc.perform(
                 post("/tasks/{id}/members", task.id()).session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"userId\":999999999,\"role\":\"editor\"}")
@@ -782,6 +785,8 @@ class AdminTaskControllerTest {
                 delete("/tasks/{id}/members/{userId}", task.id(), otherOwner.id())
                         .session(userSession)
         )
+                .andExpect(status().isForbidden());
+        mvc.perform(delete("/tasks/{id}", task.id()).session(userSession))
                 .andExpect(status().isForbidden());
         assertEquals(
                 memberRole, members.findRole(task.id(), otherOwner.id())
@@ -965,16 +970,79 @@ class AdminTaskControllerTest {
         }
     }
 
-    // Проверяет запрет удаления чужой задачи обычным пользователем
+    // Проверяет ответ 204 без изменения задачи и связей при отсутствии участия
     @Test
-    void deniesDeletingAnotherUsersTask() {
+    void deletingWithoutMembershipDoesNotChangeTaskOrLinks() throws Exception {
         TaskDto task = createTask(otherOwner, "Task", 5, null);
-        assertThrows(
-                TaskAccessDeniedException.class, () -> taskService.delete(task.id(), owner.id())
+        TaskDto dependency = createTask(otherOwner, "Dependency", 5, null);
+        Long tagId = tags.findAll(otherOwner.id())
+                .getFirst()
+                .id();
+        tasks.addDependency(task.id(), dependency.id());
+        tasks.addTag(task.id(), tagId);
+        TaskDto before = tasks.findById(task.id())
+                .orElseThrow();
+        var membersBefore = members.findAll(task.id());
+
+        for (String url : List.of(
+                "/tasks/" + task.id(), "/tasks/" + task.id() + "/dependencies/" + dependency.id(),
+                "/tasks/" + task.id() + "/members/" + otherOwner.id(),
+                "/tasks/" + task.id() + "/tags/" + tagId
+        )) {
+            mvc.perform(delete(url).session(session(owner)))
+                    .andExpect(status().isNoContent())
+                    .andExpect(content().string(""));
+        }
+
+        assertEquals(
+                before, tasks.findById(task.id())
+                        .orElseThrow()
         );
+        assertEquals(membersBefore, members.findAll(task.id()));
+    }
+
+    // Проверяет успешный DELETE отсутствующей задачи и её связей для пользователя и
+    // админа
+    @ParameterizedTest
+    @ValueSource(
+            strings = {"/tasks/999999999", "/tasks/999999999/dependencies/999999998",
+                    "/tasks/999999999/members/999999998", "/tasks/999999999/tags/999999998"}
+    )
+    void deletingMissingTaskOrLinksReturnsNoContent(
+            String url
+    ) throws Exception {
+        TaskDto existing = createTask(owner, "Existing", 5, null);
+        for (MockHttpSession actorSession : List.of(session(owner), adminSession)) {
+            mvc.perform(delete(url).session(actorSession))
+                    .andExpect(status().isNoContent())
+                    .andExpect(content().string(""));
+        }
+        assertEquals(
+                existing.id(), tasks.findById(existing.id())
+                        .orElseThrow()
+                        .id()
+        );
+    }
+
+    // Проверяет повторный DELETE владельцем после удаления задачи и записи об
+    // участии
+    @Test
+    void ownerCanRepeatTaskDeletion() throws Exception {
+        TaskDto task = createTask(owner, "Task", 5, null);
+        MockHttpSession ownerSession = session(owner);
+
+        mvc.perform(delete("/tasks/{id}", task.id()).session(ownerSession))
+                .andExpect(status().isNoContent());
+        mvc.perform(delete("/tasks/{id}", task.id()).session(ownerSession))
+                .andExpect(status().isNoContent());
+
         assertTrue(
                 tasks.findById(task.id())
-                        .isPresent()
+                        .isEmpty()
+        );
+        assertTrue(
+                members.findAll(task.id())
+                        .isEmpty()
         );
     }
 

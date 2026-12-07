@@ -2,16 +2,18 @@ package com.team.task_manager.service.task;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.team.task_manager.controller.error.exception.task.InvalidTaskMemberRoleException;
 import com.team.task_manager.controller.error.exception.task.TaskAccessDeniedException;
 import com.team.task_manager.controller.error.exception.task.TaskMemberAlreadyExistsException;
-import com.team.task_manager.controller.error.exception.task.TaskMemberNotFoundException;
 import com.team.task_manager.controller.error.exception.user.UserNotFoundException;
 import com.team.task_manager.jooq.generated.enums.TaskMemberRole;
 import com.team.task_manager.repository.user.entity.UserRole;
@@ -25,6 +27,8 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class TaskMemberServiceTest {
     private static final Long TASK_ID = 20L;
@@ -152,15 +156,21 @@ class TaskMemberServiceTest {
         verify(userService, never()).findById(MEMBER_ID);
     }
 
-    // Проверяет запрет удаления участников редактором
-    @Test
-    void editorCannotManageMembers() {
-        when(taskMemberRepository.findRole(TASK_ID, OWNER_ID))
-                .thenReturn(Optional.of(TaskMemberRole.editor));
+    // Проверяет запрет удаления участников редактором и наблюдателем
+    @ParameterizedTest
+    @EnumSource(
+            value = TaskMemberRole.class,
+            names = {"editor", "viewer"}
+    )
+    void participantCannotManageMembers(
+            TaskMemberRole role
+    ) {
+        when(taskMemberRepository.findRole(TASK_ID, OWNER_ID)).thenReturn(Optional.of(role));
 
         assertThrows(
                 TaskAccessDeniedException.class, () -> service.delete(TASK_ID, MEMBER_ID, OWNER_ID)
         );
+        verify(taskMemberRepository, never()).delete(TASK_ID, MEMBER_ID);
     }
 
     // Проверяет смену роли редактора на наблюдателя владельцем
@@ -213,15 +223,101 @@ class TaskMemberServiceTest {
         verify(taskMemberRepository).delete(TASK_ID, MEMBER_ID);
     }
 
-    // Проверяет ошибку при удалении отсутствующего участника
+    // Проверяет успешное удаление отсутствующего участника без поиска задачи
     @Test
-    void rejectsRemovingMissingMember() {
+    void allowsRemovingMissingMember() {
         allowOwner();
 
+        assertDoesNotThrow(() -> service.delete(TASK_ID, MEMBER_ID, OWNER_ID));
+        verify(taskMemberRepository, never()).delete(TASK_ID, MEMBER_ID);
+        verifyNoInteractions(taskRepository);
+    }
+
+    // Проверяет повторное удаление участника после исчезновения его роли
+    @Test
+    void repeatedMemberDeletionDoesNotFail() {
+        allowOwner();
+        when(taskMemberRepository.findRole(TASK_ID, MEMBER_ID))
+                .thenReturn(Optional.of(TaskMemberRole.viewer), Optional.empty());
+
+        service.delete(TASK_ID, MEMBER_ID, OWNER_ID);
+        service.delete(TASK_ID, MEMBER_ID, OWNER_ID);
+
+        verify(taskMemberRepository).delete(TASK_ID, MEMBER_ID);
+        verifyNoInteractions(taskRepository);
+    }
+
+    // Проверяет выход без поиска задачи и участника при отсутствии доступа
+    @Test
+    void deletingWithoutMembershipDoesNothing() {
+        assertDoesNotThrow(() -> service.delete(TASK_ID, MEMBER_ID, OWNER_ID));
+
+        verify(taskMemberRepository, never()).findRole(TASK_ID, MEMBER_ID);
+        verify(taskMemberRepository, never()).delete(TASK_ID, MEMBER_ID);
+        verifyNoInteractions(taskRepository);
+    }
+
+    // Проверяет разрешение удаления связей владельцу и редактору
+    @ParameterizedTest
+    @EnumSource(
+            value = TaskMemberRole.class,
+            names = {"owner", "editor"}
+    )
+    void allowsDeletingLinksWithEditorAccess(
+            TaskMemberRole role
+    ) {
+        when(taskMemberRepository.findRole(TASK_ID, OWNER_ID)).thenReturn(Optional.of(role));
+
+        assertTrue(service.checkDeletionAccess(TASK_ID, OWNER_ID, TaskMemberRole.editor));
+        verifyNoInteractions(taskRepository);
+    }
+
+    // Проверяет запрет удаления связей наблюдателем
+    @Test
+    void viewerCannotDeleteLinks() {
+        when(taskMemberRepository.findRole(TASK_ID, OWNER_ID))
+                .thenReturn(Optional.of(TaskMemberRole.viewer));
+
         assertThrows(
-                TaskMemberNotFoundException.class,
-                () -> service.delete(TASK_ID, MEMBER_ID, OWNER_ID)
+                TaskAccessDeniedException.class,
+                () -> service.checkDeletionAccess(TASK_ID, OWNER_ID, TaskMemberRole.editor)
         );
+    }
+
+    // Проверяет отказ от удаления без роли независимо от существования задачи
+    @ParameterizedTest
+    @EnumSource(
+            value = TaskMemberRole.class,
+            names = {"owner", "editor"}
+    )
+    void skipsDeletionWithoutMembership(
+            TaskMemberRole requiredRole
+    ) {
+        assertFalse(service.checkDeletionAccess(TASK_ID, OWNER_ID, requiredRole));
+        verifyNoInteractions(taskRepository);
+    }
+
+    // Проверяет разрешение администратору без поиска задачи и участия
+    @ParameterizedTest
+    @EnumSource(
+            value = TaskMemberRole.class,
+            names = {"owner", "editor"}
+    )
+    void adminCanDeleteWithoutMembership(
+            TaskMemberRole requiredRole
+    ) {
+        when(userService.findById(OWNER_ID)).thenReturn(
+                new UserDto(
+                        OWNER_ID,
+                        "admin",
+                        "hash",
+                        UserRole.ADMIN,
+                        null
+                )
+        );
+
+        assertTrue(service.checkDeletionAccess(TASK_ID, OWNER_ID, requiredRole));
+        verifyNoInteractions(taskRepository, taskMemberRepository);
     }
 
     // Проверяет право наблюдателя читать задачу

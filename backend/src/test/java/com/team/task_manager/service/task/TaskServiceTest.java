@@ -8,6 +8,7 @@ import com.team.task_manager.controller.error.exception.tag.TagAccessDeniedExcep
 import com.team.task_manager.controller.error.exception.tag.TagNotFoundException;
 import com.team.task_manager.controller.error.exception.tag.TaskTagAlreadyExistsException;
 import com.team.task_manager.controller.error.exception.task.*;
+import com.team.task_manager.jooq.generated.enums.TaskMemberRole;
 import com.team.task_manager.jooq.generated.enums.TaskStatus;
 import com.team.task_manager.repository.task.TaskRepository;
 import com.team.task_manager.repository.task.entity.TaskDependencyDto;
@@ -69,6 +70,7 @@ class TaskServiceTest {
     void setUp() {
         when(userService.findById(10L)).thenReturn(ACCESS);
         when(repository.findById(20L)).thenReturn(Optional.of(task));
+        when(memberService.checkDeletionAccess(eq(20L), anyLong(), any())).thenReturn(true);
     }
 
     // Проверяет назначение текущего пользователя автором и владельцем новой задачи
@@ -397,7 +399,8 @@ class TaskServiceTest {
 
         service.delete(20L, ACCESS.id());
 
-        verify(memberService).requireOwner(20L, 10L);
+        verify(memberService).checkDeletionAccess(20L, 10L, TaskMemberRole.owner);
+        verify(repository, never()).findById(anyLong());
         verify(repository).addDependencyIfAbsent(30L, 1L);
         verify(repository).addDependencyIfAbsent(30L, 2L);
         verify(repository).deleteById(20L);
@@ -415,23 +418,36 @@ class TaskServiceTest {
         verify(repository).deleteById(20L);
     }
 
-    // Проверяет отсутствие ошибки и удаления при отсутствующей задаче
+    // Проверяет отсутствие поиска и удаления, если нет записи об участии
     @Test
     void deletingMissingTaskDoesNothing() {
         service.delete(999L, ACCESS.id());
 
-        verify(repository, never()).deleteById(anyLong());
-        verifyNoInteractions(memberService);
+        verify(memberService).checkDeletionAccess(999L, 10L, TaskMemberRole.owner);
+        verifyNoInteractions(repository);
     }
 
     // Проверяет запрет удаления задачи без роли владельца
     @Test
     void rejectsDeleteWithoutOwnerRole() {
         doThrow(new TaskAccessDeniedException(20L)).when(memberService)
-                .requireOwner(20L, 10L);
+                .checkDeletionAccess(20L, 10L, TaskMemberRole.owner);
 
         assertThrows(TaskAccessDeniedException.class, () -> service.delete(20L, ACCESS.id()));
         verify(repository, never()).deleteById(anyLong());
+    }
+
+    // Проверяет повторное удаление после исчезновения записи об участии
+    @Test
+    void repeatedTaskDeletionDoesNotFail() {
+        when(memberService.checkDeletionAccess(20L, 10L, TaskMemberRole.owner))
+                .thenReturn(true, false);
+
+        service.delete(20L, 10L);
+        service.delete(20L, 10L);
+
+        verify(repository).deleteById(20L);
+        verify(repository, never()).findById(anyLong());
     }
 
     // Проверяет добавление зависимости с проверкой прав на обе задачи
@@ -519,29 +535,40 @@ class TaskServiceTest {
 
         service.deleteDependency(20L, 30L, ACCESS.id());
 
-        verify(memberService).requireEditor(20L, 10L);
+        verify(memberService).checkDeletionAccess(20L, 10L, TaskMemberRole.editor);
         verify(repository).deleteDependency(20L, 30L);
+        verify(repository, never()).findById(anyLong());
     }
 
-    // Проверяет ошибку при удалении отсутствующей зависимости
+    // Проверяет успешное удаление уже отсутствующей зависимости
     @Test
-    void rejectsDeletingMissingDependency() {
-        assertThrows(
-                TaskDependencyNotFoundException.class,
-                () -> service.deleteDependency(20L, 30L, ACCESS.id())
-        );
+    void allowsDeletingMissingDependency() {
+        assertDoesNotThrow(() -> service.deleteDependency(20L, 30L, ACCESS.id()));
+        assertDoesNotThrow(() -> service.deleteDependency(20L, 30L, ACCESS.id()));
+        verify(repository, times(2)).deleteDependency(20L, 30L);
     }
 
     // Проверяет запрет удаления зависимости без права редактирования
     @Test
     void rejectsDeletingDependencyWithoutEditorRole() {
         doThrow(new TaskAccessDeniedException(20L)).when(memberService)
-                .requireEditor(20L, 10L);
+                .checkDeletionAccess(20L, 10L, TaskMemberRole.editor);
 
         assertThrows(
                 TaskAccessDeniedException.class,
                 () -> service.deleteDependency(20L, 30L, ACCESS.id())
         );
+        verify(repository, never()).deleteDependency(anyLong(), anyLong());
+    }
+
+    // Проверяет отсутствие поиска и удаления связей без записи об участии
+    @Test
+    void deletingLinksWithoutMembershipDoesNothing() {
+        service.deleteDependency(999L, 30L, 10L);
+        service.deleteTag(999L, 1L, 10L);
+
+        verify(memberService, times(2)).checkDeletionAccess(999L, 10L, TaskMemberRole.editor);
+        verifyNoInteractions(repository, tagService);
     }
 
     // Проверяет право назначения тега перед добавлением к задаче
@@ -574,10 +601,10 @@ class TaskServiceTest {
         verify(repository).addTag(20L, 1L);
         verify(repository, times(2)).deleteTag(20L, 1L);
         verify(tagService).requireAssignable(1L, 99L);
-        verifyNoInteractions(memberService);
+        verify(memberService, times(2)).checkDeletionAccess(20L, 99L, TaskMemberRole.editor);
     }
 
-    // Проверяет, что администратор не может менять теги отсутствующей задачи
+    // Проверяет ошибку добавления и успешное снятие тега отсутствующей задачи
     @Test
     void adminCannotTagMissingTask() {
         when(userService.findById(99L)).thenReturn(
@@ -589,12 +616,13 @@ class TaskServiceTest {
                         null
                 )
         );
+        when(memberService.checkDeletionAccess(999L, 99L, TaskMemberRole.editor)).thenReturn(true);
 
         assertThrows(TaskNotFoundException.class, () -> service.addTag(999L, 1L, 99L));
-        assertThrows(TaskNotFoundException.class, () -> service.deleteTag(999L, 1L, 99L));
+        assertDoesNotThrow(() -> service.deleteTag(999L, 1L, 99L));
 
         verify(repository, never()).addTag(anyLong(), anyLong());
-        verify(repository, never()).deleteTag(anyLong(), anyLong());
+        verify(repository).deleteTag(999L, 1L);
     }
 
     // Проверяет сохранение ошибок отсутствующего и повторного тега для
@@ -611,13 +639,10 @@ class TaskServiceTest {
                 )
         );
         doThrow(new TagNotFoundException(999L)).when(tagService)
-                .requireExists(999L);
-        doThrow(new TagNotFoundException(999L)).when(tagService)
                 .requireAssignable(999L, 99L);
         when(repository.taskTagExists(20L, 1L)).thenReturn(true);
 
         assertThrows(TagNotFoundException.class, () -> service.addTag(20L, 999L, 99L));
-        assertThrows(TagNotFoundException.class, () -> service.deleteTag(20L, 999L, 99L));
         assertThrows(TaskTagAlreadyExistsException.class, () -> service.addTag(20L, 1L, 99L));
 
         verify(repository, never()).addTag(anyLong(), anyLong());
@@ -659,6 +684,8 @@ class TaskServiceTest {
     void rejectsTagChangeWithoutEditorRole() {
         doThrow(new TaskAccessDeniedException(20L)).when(memberService)
                 .requireEditor(20L, 10L);
+        doThrow(new TaskAccessDeniedException(20L)).when(memberService)
+                .checkDeletionAccess(20L, 10L, TaskMemberRole.editor);
 
         assertThrows(TaskAccessDeniedException.class, () -> service.addTag(20L, 1L, 10L));
         assertThrows(TaskAccessDeniedException.class, () -> service.deleteTag(20L, 1L, 10L));
@@ -672,19 +699,19 @@ class TaskServiceTest {
     void deletesTag() {
         service.deleteTag(20L, 1L, 10L);
 
-        verify(memberService).requireEditor(20L, 10L);
-        verify(tagService).requireExists(1L);
-        verify(tagService, never()).requireAssignable(anyLong(), anyLong());
+        verify(memberService).checkDeletionAccess(20L, 10L, TaskMemberRole.editor);
+        verifyNoInteractions(tagService);
+        verify(repository, never()).findById(anyLong());
         verify(repository).deleteTag(20L, 1L);
     }
 
-    // Проверяет отсутствие ошибки при повторном удалении тега
+    // Проверяет повторное удаление привязки без поиска самого тега
     @Test
     void repeatedTagDeletionDoesNotFail() {
         service.deleteTag(20L, 1L, 10L);
         service.deleteTag(20L, 1L, 10L);
 
         verify(repository, times(2)).deleteTag(20L, 1L);
-        verify(tagService, times(2)).requireExists(1L);
+        verifyNoInteractions(tagService);
     }
 }

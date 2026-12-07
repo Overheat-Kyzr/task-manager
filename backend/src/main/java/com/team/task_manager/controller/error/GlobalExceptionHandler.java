@@ -17,7 +17,6 @@ import com.team.task_manager.controller.error.exception.task.TaskAccessDeniedExc
 import com.team.task_manager.controller.error.exception.task.TaskCompletionBlockedException;
 import com.team.task_manager.controller.error.exception.task.TaskDependencyAlreadyExistsException;
 import com.team.task_manager.controller.error.exception.task.TaskDependencyCycleException;
-import com.team.task_manager.controller.error.exception.task.TaskDependencyNotFoundException;
 import com.team.task_manager.controller.error.exception.task.TaskImportException;
 import com.team.task_manager.controller.error.exception.task.TaskMemberAlreadyExistsException;
 import com.team.task_manager.controller.error.exception.task.TaskMemberNotFoundException;
@@ -145,18 +144,6 @@ public class GlobalExceptionHandler {
                 HttpStatus.CONFLICT.value(),
                 "TASK_DEPENDENCY_CYCLE",
                 "Зависимость создаёт цикл"
-        );
-    }
-
-    @ExceptionHandler(TaskDependencyNotFoundException.class)
-    @ResponseStatus(HttpStatus.NOT_FOUND)
-    public ErrorResponse handleTaskDependencyNotFound(
-            TaskDependencyNotFoundException exception
-    ) {
-        return new ErrorResponse(
-                HttpStatus.NOT_FOUND.value(),
-                "TASK_DEPENDENCY_NOT_FOUND",
-                "Зависимость между задачами не найдена"
         );
     }
 

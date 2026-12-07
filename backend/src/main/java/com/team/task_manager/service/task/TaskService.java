@@ -5,9 +5,9 @@ import com.team.task_manager.controller.error.exception.tag.TaskTagAlreadyExists
 import com.team.task_manager.controller.error.exception.task.TaskCompletionBlockedException;
 import com.team.task_manager.controller.error.exception.task.TaskDependencyAlreadyExistsException;
 import com.team.task_manager.controller.error.exception.task.TaskDependencyCycleException;
-import com.team.task_manager.controller.error.exception.task.TaskDependencyNotFoundException;
 import com.team.task_manager.controller.error.exception.task.TaskNotFoundException;
 import com.team.task_manager.controller.error.exception.task.TaskSelfDependencyException;
+import com.team.task_manager.jooq.generated.enums.TaskMemberRole;
 import com.team.task_manager.jooq.generated.enums.TaskStatus;
 import com.team.task_manager.repository.task.TaskRepository;
 import com.team.task_manager.repository.task.entity.TaskDependencyDto;
@@ -200,15 +200,10 @@ public class TaskService {
             Long taskId,
             Long currentUserId
     ) {
-        UserDto user = userService.findById(currentUserId);
-        if (taskRepository.findById(taskId)
-                .isEmpty()) {
+        if (!taskMemberService.checkDeletionAccess(taskId, currentUserId, TaskMemberRole.owner)) {
             return;
         }
 
-        if (user.role() != UserRole.ADMIN) {
-            taskMemberService.requireOwner(taskId, user.id());
-        }
         List<Long> dependencyIds = taskRepository.findDependencyIds(taskId);
         List<Long> dependentIds = taskRepository.findDependentIds(taskId);
         for (Long dependentTaskId : dependentIds) {
@@ -269,18 +264,11 @@ public class TaskService {
             Long dependencyTaskId,
             Long currentUserId
     ) {
-        UserDto user = userService.findById(currentUserId);
-        requireTask(taskId);
-        if (user.role() != UserRole.ADMIN) {
-            taskMemberService.requireEditor(taskId, user.id());
+        if (!taskMemberService.checkDeletionAccess(taskId, currentUserId, TaskMemberRole.editor)) {
+            return;
         }
 
-        if (!taskRepository.deleteDependency(taskId, dependencyTaskId)) {
-            throw new TaskDependencyNotFoundException(
-                    taskId,
-                    dependencyTaskId
-            );
-        }
+        taskRepository.deleteDependency(taskId, dependencyTaskId);
     }
 
     @Transactional
@@ -308,8 +296,9 @@ public class TaskService {
             Long tagId,
             Long userId
     ) {
-        requireTaskEditor(taskId, userId);
-        tagService.requireExists(tagId);
+        if (!taskMemberService.checkDeletionAccess(taskId, userId, TaskMemberRole.editor)) {
+            return;
+        }
 
         taskRepository.deleteTag(taskId, tagId);
     }

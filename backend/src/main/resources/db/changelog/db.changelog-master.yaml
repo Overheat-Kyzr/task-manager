@@ -7,3 +7,5 @@ databaseChangeLog:
       file: db/changelog/changes/002-cascade-task-dependencies-on-delete.sql
   - include:
       file: db/changelog/changes/003-add-default-tags.sql
+  - include:
+      file: db/changelog/changes/004-add-user-role.sql

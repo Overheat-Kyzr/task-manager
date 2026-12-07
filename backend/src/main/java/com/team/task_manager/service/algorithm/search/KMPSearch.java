@@ -1,6 +1,5 @@
 package com.team.task_manager.service.algorithm.search;
 
-import com.team.task_manager.repository.task.entity.TaskDto;
 import java.util.ArrayList;
 import java.util.List;
 

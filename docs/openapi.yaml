@@ -893,18 +893,35 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
   /tags:
     get:
-      summary: Получить список доступных тегов
-      description: Возвращает общий фиксированный список тегов для всех пользователей.
+      summary: Получить список тегов
+      description: |
+        При scope=ASSIGNABLE (по умолчанию) возвращает общие и личные теги текущего пользователя для назначения задачам.
+        При scope=VISIBLE дополнительно возвращает чужие теги, прикреплённые к задачам,
+        в которых текущий пользователь является участником с любой ролью.
+        Каждый тег возвращается один раз, даже если он прикреплён к нескольким доступным задачам.
+        Чужой тег исчезает из видимых, если больше не прикреплён ни к одной доступной задаче.
+        Для ADMIN используются те же правила: собственные теги и участие в задачах.
       operationId: getTags
+      parameters:
+        - name: scope
+          in: query
+          required: false
+          description: ASSIGNABLE — теги для назначения; VISIBLE — все видимые теги для фильтрации задач
+          schema:
+            type: string
+            enum: [ASSIGNABLE, VISIBLE]
+            default: ASSIGNABLE
       responses:
         '200':
-          description: Список тегов
+          description: Список тегов без повторов, по возрастанию ID
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: '#/components/schemas/Tag'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/Unauthorized'
   /tasks/{taskId}/tags/{tagId}:

@@ -3,24 +3,69 @@ package com.team.task_manager.controller.tag;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.team.task_manager.controller.tag.entity.TagMapper;
+import com.team.task_manager.controller.error.GlobalExceptionHandler;
 import com.team.task_manager.repository.tag.entity.TagDto;
+import com.team.task_manager.repository.user.entity.UserRole;
+import com.team.task_manager.service.security.entity.AuthenticatedUser;
 import com.team.task_manager.service.tag.TagService;
+import com.team.task_manager.service.tag.entity.TagScope;
 import java.util.List;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class TagControllerTest {
-    // Проверяет HTTP-ответ с общим тегом и владельцем личного тега
-    @Test
-    void returnsAllAvailableTags() throws Exception {
-        TagService service = mock(TagService.class);
-        when(service.findAll()).thenReturn(
+    private final TagService service = mock(TagService.class);
+    private MockMvc mockMvc;
+
+    @BeforeEach
+    void setUp() {
+        mockMvc = MockMvcBuilders.standaloneSetup(
+                new TagController(
+                        service,
+                        new TagMapper()
+                )
+        )
+                .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
+        var user = new AuthenticatedUser(
+                7L,
+                "tag-user",
+                UserRole.USER
+        );
+        SecurityContextHolder.getContext()
+                .setAuthentication(
+                        UsernamePasswordAuthenticationToken.authenticated(user, null, List.of())
+                );
+    }
+
+    @AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
+    }
+
+    // Проверяет общие и свои теги при явном ASSIGNABLE и без параметра scope
+    @ParameterizedTest
+    @ValueSource(strings = {"/tags", "/tags?scope=ASSIGNABLE"})
+    void returnsAssignableTags(
+            String url
+    ) throws Exception {
+        when(service.findAll(7L, TagScope.ASSIGNABLE)).thenReturn(
                 List.of(
                         new TagDto(
                                 1L,
@@ -34,10 +79,7 @@ class TagControllerTest {
                         )
                 )
         );
-        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new TagController(service))
-                .build();
-
-        mockMvc.perform(get("/tags"))
+        mockMvc.perform(get(url))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(1))
                 .andExpect(jsonPath("$[0].name").value("Работа"))
@@ -47,6 +89,39 @@ class TagControllerTest {
                 .andExpect(jsonPath("$[1].name").value("Учёба"))
                 .andExpect(jsonPath("$[1].ownerUserId").value(7));
 
-        verify(service).findAll();
+        verify(service).findAll(7L, TagScope.ASSIGNABLE);
+    }
+
+    // Проверяет чужой тег совместной задачи при scope=VISIBLE
+    @Test
+    void returnsVisibleTagsForCurrentUser() throws Exception {
+        when(service.findAll(7L, TagScope.VISIBLE)).thenReturn(
+                List.of(
+                        new TagDto(
+                                3L,
+                                "Совместная работа",
+                                8L
+                        )
+                )
+        );
+
+        mockMvc.perform(get("/tags").param("scope", "VISIBLE"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(3))
+                .andExpect(jsonPath("$[0].name").value("Совместная работа"))
+                .andExpect(jsonPath("$[0].ownerUserId").value(8));
+
+        verify(service).findAll(7L, TagScope.VISIBLE);
+    }
+
+    // Проверяет отказ при неизвестном scope без вызова сервиса
+    @Test
+    void rejectsUnknownScope() throws Exception {
+        mockMvc.perform(get("/tags").param("scope", "UNKNOWN"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"));
+
+        verifyNoInteractions(service);
     }
 }

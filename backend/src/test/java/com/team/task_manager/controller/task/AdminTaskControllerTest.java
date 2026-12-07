@@ -513,7 +513,7 @@ class AdminTaskControllerTest {
     @Test
     void adminCanManageTagsWithoutMembership() throws Exception {
         TaskDto task = createTask(owner, "Task", 5, null);
-        Long tagId = tags.findAll()
+        Long tagId = tags.findAll(admin.id())
                 .getFirst()
                 .id();
 
@@ -542,7 +542,7 @@ class AdminTaskControllerTest {
             boolean viewer
     ) throws Exception {
         TaskDto task = createTask(owner, "Task", 5, null);
-        Long tagId = tags.findAll()
+        Long tagId = tags.findAll(otherOwner.id())
                 .getFirst()
                 .id();
         if (viewer) {

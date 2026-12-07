@@ -89,6 +89,17 @@ class SecurityConfigTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    // Проверяет запрет получения тегов без входа
+    @ParameterizedTest
+    @ValueSource(strings = {"/tags", "/tags?scope=VISIBLE"})
+    void requiresAuthenticationForTagLists(
+            String url
+    ) throws Exception {
+        mvc.perform(get(url))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("UNAUTHORIZED"));
+    }
+
     // Проверяет единый ответ при неверных или некорректных данных входа
     @ParameterizedTest
     @ValueSource(

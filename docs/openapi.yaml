@@ -20,6 +20,7 @@ paths:
     post:
       security: []
       summary: Зарегистрировать пользователя
+      description: Регистрация всегда создаёт пользователя с ролью USER
       operationId: register
       requestBody:
         required: true
@@ -778,7 +779,7 @@ components:
           example: strong-password
     UserResponse:
       type: object
-      required: [id, username]
+      required: [id, username, role]
       properties:
         id:
           type: integer
@@ -787,6 +788,12 @@ components:
         username:
           type: string
           example: egor
+        role:
+          $ref: '#/components/schemas/UserRole'
+    UserRole:
+      type: string
+      description: Системная роль пользователя, независимая от роли участника задачи
+      enum: [USER, ADMIN]
     TaskStatus:
       type: string
       description: |

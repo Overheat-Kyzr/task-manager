@@ -1,9 +1,11 @@
 package com.team.task_manager.repository.user;
 
 import static com.team.task_manager.jooq.generated.Tables.USERS;
+import static com.team.task_manager.jooq.generated.enums.UserRole.USER;
 
 import com.team.task_manager.jooq.generated.tables.records.UsersRecord;
 import com.team.task_manager.repository.user.entity.UserDto;
+import com.team.task_manager.repository.user.entity.UserRole;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jooq.DSLContext;
@@ -40,6 +42,7 @@ public class JooqUserRepository implements UserRepository {
         UsersRecord user = dsl.insertInto(USERS)
                 .set(USERS.USERNAME, username)
                 .set(USERS.PASSWORD_HASH, passwordHash)
+                .set(USERS.ROLE, USER)
                 .returning()
                 .fetchSingle();
 
@@ -53,6 +56,10 @@ public class JooqUserRepository implements UserRepository {
                 user.getId(),
                 user.getUsername(),
                 user.getPasswordHash(),
+                UserRole.valueOf(
+                        user.getRole()
+                                .getLiteral()
+                ),
                 user.getCreatedAt()
         );
     }

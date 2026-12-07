@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.team.task_manager.controller.error.exception.auth.UsernameAlreadyExistsException;
+import com.team.task_manager.repository.user.entity.UserRole;
 import com.team.task_manager.repository.user.UserRepository;
 import com.team.task_manager.repository.user.entity.UserDto;
 import com.team.task_manager.service.security.auth.AuthService;
@@ -29,6 +30,7 @@ class AuthServiceTest {
                 1L,
                 "egor",
                 "hash",
+                UserRole.USER,
                 null
         );
         when(repository.create(eq("egor"), anyString())).thenReturn(savedUser);
@@ -43,6 +45,7 @@ class AuthServiceTest {
         ArgumentCaptor<String> passwordHash = ArgumentCaptor.forClass(String.class);
         verify(repository).create(eq("egor"), passwordHash.capture());
         assertEquals(savedUser, result);
+        assertEquals(UserRole.USER, result.role());
         assertNotEquals("password123", passwordHash.getValue());
         assertTrue(encoder.matches("password123", passwordHash.getValue()));
     }
@@ -56,6 +59,7 @@ class AuthServiceTest {
                                 1L,
                                 "egor",
                                 "hash",
+                                UserRole.USER,
                                 null
                         )
                 )

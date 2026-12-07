@@ -68,7 +68,8 @@ public class AuthController {
 
         return new UserResponse(
                 principal.id(),
-                principal.username()
+                principal.username(),
+                principal.role()
         );
     }
 
@@ -91,7 +92,8 @@ public class AuthController {
     ) {
         return new UserResponse(
                 user.id(),
-                user.username()
+                user.username(),
+                user.role()
         );
     }
 }

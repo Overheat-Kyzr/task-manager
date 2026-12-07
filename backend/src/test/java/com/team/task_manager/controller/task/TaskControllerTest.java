@@ -24,6 +24,7 @@ import com.team.task_manager.repository.task.entity.TaskDto;
 import com.team.task_manager.repository.task.entity.TaskMemberDto;
 import com.team.task_manager.service.algorithm.AlgorithmResult;
 import com.team.task_manager.service.security.entity.AuthenticatedUser;
+import com.team.task_manager.repository.user.entity.UserRole;
 import com.team.task_manager.service.task.TaskMemberService;
 import com.team.task_manager.service.task.TaskService;
 import com.team.task_manager.service.task.entity.filter.TaskFilterCriteria;
@@ -75,7 +76,8 @@ class TaskControllerTest {
 
         AuthenticatedUser principal = new AuthenticatedUser(
                 USER_ID,
-                "egor"
+                "egor",
+                UserRole.USER
         );
         SecurityContextHolder.getContext()
                 .setAuthentication(

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import com.team.task_manager.controller.auth.entity.AuthMapper;
 import com.team.task_manager.controller.auth.entity.request.LoginRequest;
+import com.team.task_manager.repository.user.entity.UserRole;
 import com.team.task_manager.service.security.auth.AuthService;
 import com.team.task_manager.service.security.entity.AuthenticatedUser;
 import org.junit.jupiter.api.AfterEach;
@@ -34,7 +35,8 @@ class AuthControllerTest {
         AuthenticationManager authenticationManager = mock(AuthenticationManager.class);
         AuthenticatedUser authenticatedUser = new AuthenticatedUser(
                 1L,
-                "egor"
+                "egor",
+                UserRole.USER
         );
         when(authenticationManager.authenticate(any())).thenReturn(
                 UsernamePasswordAuthenticationToken
@@ -64,5 +66,6 @@ class AuthControllerTest {
                 .getPrincipal();
         assertEquals(1L, principal.id());
         assertEquals("egor", principal.username());
+        assertEquals(UserRole.USER, principal.role());
     }
 }

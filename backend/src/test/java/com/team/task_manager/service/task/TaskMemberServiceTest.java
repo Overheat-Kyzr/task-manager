@@ -14,6 +14,7 @@ import com.team.task_manager.controller.error.exception.task.TaskMemberAlreadyEx
 import com.team.task_manager.controller.error.exception.task.TaskMemberNotFoundException;
 import com.team.task_manager.controller.error.exception.user.UserNotFoundException;
 import com.team.task_manager.jooq.generated.enums.TaskMemberRole;
+import com.team.task_manager.repository.user.entity.UserRole;
 import com.team.task_manager.repository.task.TaskRepository;
 import com.team.task_manager.repository.task.entity.TaskDto;
 import com.team.task_manager.repository.task.entity.TaskMemberDto;
@@ -80,6 +81,7 @@ class TaskMemberServiceTest {
                 MEMBER_ID,
                 "stepa",
                 "hash",
+                UserRole.USER,
                 null
         );
         when(userRepository.findById(MEMBER_ID)).thenReturn(Optional.of(member));
@@ -108,6 +110,7 @@ class TaskMemberServiceTest {
                 MEMBER_ID,
                 "stepa",
                 "hash",
+                UserRole.USER,
                 null
         );
         when(userRepository.findById(MEMBER_ID)).thenReturn(Optional.of(member));

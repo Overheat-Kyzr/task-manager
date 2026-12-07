@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.team.task_manager.controller.error.GlobalExceptionHandler;
 import com.team.task_manager.controller.task.entity.TaskMapper;
 import com.team.task_manager.jooq.generated.enums.TaskStatus;
+import com.team.task_manager.repository.user.entity.UserRole;
 import com.team.task_manager.service.security.entity.AuthenticatedUser;
 import com.team.task_manager.service.task.TaskMemberService;
 import com.team.task_manager.service.task.TaskService;
@@ -58,7 +59,8 @@ class TaskImportControllerTest {
                         UsernamePasswordAuthenticationToken.authenticated(
                                 new AuthenticatedUser(
                                         10L,
-                                        "egor"
+                                        "egor",
+                                        UserRole.USER
                                 ), null, List.of()
                         )
                 );

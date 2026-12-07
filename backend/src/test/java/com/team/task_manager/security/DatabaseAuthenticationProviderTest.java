@@ -3,6 +3,7 @@ package com.team.task_manager.security;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import com.team.task_manager.repository.user.entity.UserRole;
 import com.team.task_manager.repository.user.UserRepository;
 import com.team.task_manager.repository.user.entity.UserDto;
 import com.team.task_manager.service.security.DatabaseAuthenticationProvider;
@@ -28,6 +29,7 @@ class DatabaseAuthenticationProviderTest {
                 1L,
                 "egor",
                 encoder.encode("password123"),
+                UserRole.USER,
                 null
         );
         when(repository.findByUsername("egor")).thenReturn(Optional.of(user));
@@ -44,6 +46,41 @@ class DatabaseAuthenticationProviderTest {
         assertTrue(authentication.isAuthenticated());
         assertEquals(1L, user.id());
         assertEquals("egor", user.username());
+        assertEquals(UserRole.USER, user.role());
+        assertEquals(
+                java.util.List.of("ROLE_USER"), authentication.getAuthorities()
+                        .stream()
+                        .map(authority -> authority.getAuthority())
+                        .toList()
+        );
+    }
+
+    // Проверяет назначение полномочий администратора из роли в БД
+    @Test
+    void assignsAdminAuthority() {
+        when(repository.findByUsername("admin")).thenReturn(
+                Optional.of(
+                        new UserDto(
+                                2L,
+                                "admin",
+                                encoder.encode("password123"),
+                                UserRole.ADMIN,
+                                null
+                        )
+                )
+        );
+
+        var authentication = provider.authenticate(
+                UsernamePasswordAuthenticationToken.unauthenticated("admin", "password123")
+        );
+
+        assertEquals(UserRole.ADMIN, ((AuthenticatedUser) authentication.getPrincipal()).role());
+        assertEquals(
+                java.util.List.of("ROLE_ADMIN"), authentication.getAuthorities()
+                        .stream()
+                        .map(authority -> authority.getAuthority())
+                        .toList()
+        );
     }
 
     // Проверяет отказ при неверном пароле

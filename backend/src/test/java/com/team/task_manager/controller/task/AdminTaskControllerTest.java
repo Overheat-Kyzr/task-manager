@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.team.task_manager.jooq.generated.enums.TaskMemberRole;
 import com.team.task_manager.jooq.generated.enums.TaskStatus;
+import com.team.task_manager.repository.tag.TagRepository;
 import com.team.task_manager.repository.task.TaskRepository;
 import com.team.task_manager.repository.task.entity.TaskDto;
 import com.team.task_manager.repository.task.member.TaskMemberRepository;
@@ -49,6 +50,8 @@ class AdminTaskControllerTest {
     private UserRepository users;
     @Autowired
     private TaskRepository tasks;
+    @Autowired
+    private TagRepository tags;
     @Autowired
     private TaskMemberRepository members;
     @Autowired
@@ -363,6 +366,57 @@ class AdminTaskControllerTest {
                         .session(adminSession)
         )
                 .andExpect(status().isNotFound());
+    }
+
+    // Проверяет добавление и повторное удаление тега админом у чужой задачи
+    @Test
+    void adminCanManageTagsWithoutMembership() throws Exception {
+        TaskDto task = createTask(owner, "Task", 5, null);
+        Long tagId = tags.findAll()
+                .getFirst()
+                .id();
+
+        mvc.perform(post("/tasks/{id}/tags/{tagId}", task.id(), tagId).session(adminSession))
+                .andExpect(status().isNoContent());
+        assertTrue(tasks.taskTagExists(task.id(), tagId));
+
+        mvc.perform(post("/tasks/{id}/tags/{tagId}", task.id(), tagId).session(adminSession))
+                .andExpect(status().isConflict());
+
+        mvc.perform(delete("/tasks/{id}/tags/{tagId}", task.id(), tagId).session(adminSession))
+                .andExpect(status().isNoContent());
+        assertFalse(tasks.taskTagExists(task.id(), tagId));
+        mvc.perform(delete("/tasks/{id}/tags/{tagId}", task.id(), tagId).session(adminSession))
+                .andExpect(status().isNoContent());
+        assertTrue(
+                tags.findById(tagId)
+                        .isPresent()
+        );
+    }
+
+    // Проверяет запрет изменения тегов посторонним пользователем и наблюдателем
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void deniesTagChangesWithoutEditorRole(
+            boolean viewer
+    ) throws Exception {
+        TaskDto task = createTask(owner, "Task", 5, null);
+        Long tagId = tags.findAll()
+                .getFirst()
+                .id();
+        if (viewer) {
+            members.add(task.id(), otherOwner.id(), TaskMemberRole.viewer);
+        }
+        MockHttpSession userSession = session(otherOwner);
+
+        mvc.perform(post("/tasks/{id}/tags/{tagId}", task.id(), tagId).session(userSession))
+                .andExpect(status().isForbidden());
+        assertFalse(tasks.taskTagExists(task.id(), tagId));
+
+        tasks.addTag(task.id(), tagId);
+        mvc.perform(delete("/tasks/{id}/tags/{tagId}", task.id(), tagId).session(userSession))
+                .andExpect(status().isForbidden());
+        assertTrue(tasks.taskTagExists(task.id(), tagId));
     }
 
     // Проверяет управление соавторами админом без изменения владельца задачи

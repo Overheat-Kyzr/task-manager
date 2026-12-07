@@ -311,9 +311,12 @@ public class TaskService {
             Long taskId,
             Long userId
     ) {
+        UserDto user = userService.findById(userId);
         TaskDto task = requireTask(taskId);
 
-        taskMemberService.requireEditor(taskId, userId);
+        if (user.role() != UserRole.ADMIN) {
+            taskMemberService.requireEditor(taskId, user.id());
+        }
 
         return task;
     }

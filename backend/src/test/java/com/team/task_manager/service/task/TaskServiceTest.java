@@ -548,8 +548,75 @@ class TaskServiceTest {
     void addsTag() {
         service.addTag(20L, 1L, 10L);
 
+        verify(memberService).requireEditor(20L, 10L);
         verify(tagService).findById(1L);
         verify(repository).addTag(20L, 1L);
+    }
+
+    // Проверяет добавление и удаление тега администратором без участия в задаче
+    @Test
+    void adminChangesTagsWithoutMembership() {
+        when(userService.findById(99L)).thenReturn(
+                new UserDto(
+                        99L,
+                        "admin",
+                        "hash",
+                        UserRole.ADMIN,
+                        null
+                )
+        );
+
+        service.addTag(20L, 1L, 99L);
+        service.deleteTag(20L, 1L, 99L);
+        service.deleteTag(20L, 1L, 99L);
+
+        verify(repository).addTag(20L, 1L);
+        verify(repository, times(2)).deleteTag(20L, 1L);
+        verifyNoInteractions(memberService);
+    }
+
+    // Проверяет, что администратор не может менять теги отсутствующей задачи
+    @Test
+    void adminCannotTagMissingTask() {
+        when(userService.findById(99L)).thenReturn(
+                new UserDto(
+                        99L,
+                        "admin",
+                        "hash",
+                        UserRole.ADMIN,
+                        null
+                )
+        );
+
+        assertThrows(TaskNotFoundException.class, () -> service.addTag(999L, 1L, 99L));
+        assertThrows(TaskNotFoundException.class, () -> service.deleteTag(999L, 1L, 99L));
+
+        verify(repository, never()).addTag(anyLong(), anyLong());
+        verify(repository, never()).deleteTag(anyLong(), anyLong());
+    }
+
+    // Проверяет сохранение ошибок отсутствующего и повторного тега для
+    // администратора
+    @Test
+    void adminCannotAddMissingOrDuplicateTag() {
+        when(userService.findById(99L)).thenReturn(
+                new UserDto(
+                        99L,
+                        "admin",
+                        "hash",
+                        UserRole.ADMIN,
+                        null
+                )
+        );
+        when(tagService.findById(999L)).thenThrow(new TagNotFoundException(999L));
+        when(repository.taskTagExists(20L, 1L)).thenReturn(true);
+
+        assertThrows(TagNotFoundException.class, () -> service.addTag(20L, 999L, 99L));
+        assertThrows(TagNotFoundException.class, () -> service.deleteTag(20L, 999L, 99L));
+        assertThrows(TaskTagAlreadyExistsException.class, () -> service.addTag(20L, 1L, 99L));
+
+        verify(repository, never()).addTag(anyLong(), anyLong());
+        verify(repository, never()).deleteTag(anyLong(), anyLong());
     }
 
     // Проверяет исключение для отсутствующего тега
@@ -576,6 +643,9 @@ class TaskServiceTest {
                 .requireEditor(20L, 10L);
 
         assertThrows(TaskAccessDeniedException.class, () -> service.addTag(20L, 1L, 10L));
+        assertThrows(TaskAccessDeniedException.class, () -> service.deleteTag(20L, 1L, 10L));
+        verify(repository, never()).addTag(anyLong(), anyLong());
+        verify(repository, never()).deleteTag(anyLong(), anyLong());
     }
 
     // Проверяет удаление тега из задачи
@@ -583,6 +653,7 @@ class TaskServiceTest {
     void deletesTag() {
         service.deleteTag(20L, 1L, 10L);
 
+        verify(memberService).requireEditor(20L, 10L);
         verify(tagService).findById(1L);
         verify(repository).deleteTag(20L, 1L);
     }

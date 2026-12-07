@@ -962,6 +962,28 @@ paths:
   /tags/{tagId}:
     parameters:
       - $ref: '#/components/parameters/TagId'
+    delete:
+      summary: Удалить личный тег
+      description: |
+        Доступно только владельцу личного тега, включая администратора для его собственных тегов.
+        Чужие и общие теги через эту ручку удалить нельзя.
+        Вместе с тегом удаляются все его привязки к задачам, включая совместные.
+        Сами задачи и другие теги сохраняются.
+        Повторное удаление и удаление отсутствующего тега возвращают 204.
+      operationId: deleteTag
+      responses:
+        '204':
+          description: Тег и его привязки удалены или тег уже отсутствует
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Тег общий или принадлежит другому пользователю (TAG_ACCESS_DENIED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     patch:
       summary: Переименовать личный тег
       description: |

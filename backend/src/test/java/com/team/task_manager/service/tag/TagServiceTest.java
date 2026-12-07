@@ -84,11 +84,39 @@ class TagServiceTest {
         verify(repository).update(1L, "Новое название");
     }
 
-    // Проверяет запрет переименования чужого и общего тега без записи в БД
+    // Проверяет удаление собственного тега
+    @Test
+    void deletesOwnTag() {
+        when(repository.findById(1L)).thenReturn(
+                Optional.of(
+                        new TagWithOwnerDto(
+                                1L,
+                                "Тег",
+                                7L,
+                                "egor"
+                        )
+                )
+        );
+
+        service.delete(1L, 7L);
+
+        verify(repository).deleteById(1L);
+    }
+
+    // Проверяет успешное удаление уже отсутствующего тега без записи в БД
+    @Test
+    void allowsDeletingMissingTag() {
+        when(repository.findById(1L)).thenReturn(Optional.empty());
+
+        assertDoesNotThrow(() -> service.delete(1L, 7L));
+        verify(repository, never()).deleteById(anyLong());
+    }
+
+    // Проверяет запрет изменения и удаления чужого и общего тега без записи в БД
     @ParameterizedTest
     @NullSource
     @ValueSource(longs = {8L})
-    void rejectsUpdatingForeignAndSharedTags(
+    void rejectsChangingForeignAndSharedTags(
             Long ownerUserId
     ) {
         when(repository.findById(1L)).thenReturn(
@@ -105,7 +133,9 @@ class TagServiceTest {
         assertThrows(
                 TagAccessDeniedException.class, () -> service.update(1L, "Новое название", 7L)
         );
+        assertThrows(TagAccessDeniedException.class, () -> service.delete(1L, 7L));
         verify(repository, never()).update(anyLong(), anyString());
+        verify(repository, never()).deleteById(anyLong());
     }
 
     // Проверяет ошибку при переименовании отсутствующего тега

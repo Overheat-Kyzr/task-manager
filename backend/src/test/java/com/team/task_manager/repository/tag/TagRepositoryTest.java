@@ -118,6 +118,7 @@ class TagRepositoryTest {
     void returnsEmptyForMissingTag() {
         assertFalse(tagRepository.existsById(-1L));
         assertFalse(tagRepository.update(-1L, "Новое название"));
+        tagRepository.deleteById(-1L);
         assertTrue(
                 tagRepository.findById(-1L)
                         .isEmpty()

@@ -38,9 +38,7 @@ public class TagService {
             Long userId
     ) {
         TagWithOwnerDto tag = findById(tagId);
-        if (!userId.equals(tag.ownerUserId())) {
-            throw new TagAccessDeniedException(tagId);
-        }
+        requireOwner(tag, userId);
 
         try {
             if (!tagRepository.update(tagId, name.trim())) {
@@ -49,6 +47,18 @@ public class TagService {
         } catch (DuplicateKeyException exception) {
             throw new TagAlreadyExistsException();
         }
+    }
+
+    @Transactional
+    public void delete(
+            Long tagId,
+            Long userId
+    ) {
+        tagRepository.findById(tagId)
+                .ifPresent(tag -> {
+                    requireOwner(tag, userId);
+                    tagRepository.deleteById(tagId);
+                });
     }
 
     @Transactional(readOnly = true)
@@ -90,6 +100,15 @@ public class TagService {
         UserDto user = userService.findById(userId);
         if (user.role() != UserRole.ADMIN) {
             throw new TagAccessDeniedException(tagId);
+        }
+    }
+
+    private void requireOwner(
+            TagWithOwnerDto tag,
+            Long userId
+    ) {
+        if (!userId.equals(tag.ownerUserId())) {
+            throw new TagAccessDeniedException(tag.id());
         }
     }
 

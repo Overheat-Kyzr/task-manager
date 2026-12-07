@@ -44,6 +44,15 @@ public class JooqTagRepository implements TagRepository {
     }
 
     @Override
+    public void deleteById(
+            Long tagId
+    ) {
+        dsl.deleteFrom(TAGS)
+                .where(TAGS.ID.eq(tagId))
+                .execute();
+    }
+
+    @Override
     public List<TagWithOwnerDto> findAll() {
         return dsl.select(TAGS.ID, TAGS.NAME, TAGS.OWNER_USER_ID, USERS.USERNAME)
                 .from(TAGS)

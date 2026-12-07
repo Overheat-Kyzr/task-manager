@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -101,6 +102,16 @@ class TagControllerTest {
                 .andExpect(content().string(""));
 
         verify(service).update(9L, name, 7L);
+    }
+
+    // Проверяет удаление тега текущим пользователем и пустой ответ 204
+    @Test
+    void deletesTagForCurrentUser() throws Exception {
+        mockMvc.perform(delete("/tags/9"))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+
+        verify(service).delete(9L, 7L);
     }
 
     // Проверяет обязательное название и ограничение длины при создании и изменении

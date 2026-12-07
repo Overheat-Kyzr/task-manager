@@ -2,9 +2,11 @@ package com.team.task_manager.controller.tag;
 
 import static com.team.task_manager.jooq.generated.Tables.USERS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -183,10 +185,72 @@ class TagControllerIntegrationTest {
         );
     }
 
-    // Проверяет запрет переименования чужих и общих тегов пользователем и админом
+    // Проверяет удаление личного тега со всех задач без удаления задач и других
+    // тегов
     @ParameterizedTest
     @EnumSource(UserRole.class)
-    void rejectsRenamingForeignAndSharedTags(
+    void deletesOwnTagAndKeepsTasks(
+            UserRole role
+    ) throws Exception {
+        UserDto user = createUser(role);
+        TagDto tag = tags.create("Удаляемый тег", user.id())
+                .orElseThrow();
+        TagDto retainedTag = tags.create("Оставшийся тег", user.id())
+                .orElseThrow();
+        List<TaskDto> linkedTasks = List.of(
+                tasks.create(
+                        new TaskDto(
+                                null,
+                                user.id(),
+                                "Task 1",
+                                "",
+                                1,
+                                TaskStatus.planned,
+                                null,
+                                null,
+                                null
+                        )
+                ),
+                tasks.create(
+                        new TaskDto(
+                                null,
+                                user.id(),
+                                "Task 2",
+                                "",
+                                1,
+                                TaskStatus.planned,
+                                null,
+                                null,
+                                null
+                        )
+                )
+        );
+        for (TaskDto task : linkedTasks) {
+            tasks.addTag(task.id(), tag.id());
+            tasks.addTag(task.id(), retainedTag.id());
+        }
+
+        mvc.perform(delete("/tags/{tagId}", tag.id()).session(session(user)))
+                .andExpect(status().isNoContent());
+
+        assertFalse(tags.existsById(tag.id()));
+        for (TaskDto task : linkedTasks) {
+            assertFalse(tasks.taskTagExists(task.id(), tag.id()));
+            assertEquals(
+                    List.of(retainedTag), tasks.findById(task.id())
+                            .orElseThrow()
+                            .tags()
+            );
+        }
+        mvc.perform(delete("/tags/{tagId}", tag.id()).session(session(user)))
+                .andExpect(status().isNoContent());
+    }
+
+    // Проверяет запрет изменения и удаления чужих и общих тегов пользователем и
+    // админом
+    @ParameterizedTest
+    @EnumSource(UserRole.class)
+    void rejectsChangingForeignAndSharedTags(
             UserRole role
     ) throws Exception {
         UserDto actor = createUser(role);
@@ -205,13 +269,15 @@ class TagControllerIntegrationTest {
                         shared.name()
                 )
         )) {
-            mvc.perform(
-                    patch("/tags/{tagId}", tag.id()).session(session(actor))
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"name\":\"Изменено\"}")
-            )
-                    .andExpect(status().isForbidden())
-                    .andExpect(jsonPath("$.error").value("TAG_ACCESS_DENIED"));
+            for (MockHttpServletRequestBuilder request : List.of(
+                    patch("/tags/{tagId}", tag.id()).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"name\":\"Изменено\"}"),
+                    delete("/tags/{tagId}", tag.id())
+            )) {
+                mvc.perform(request.session(session(actor)))
+                        .andExpect(status().isForbidden())
+                        .andExpect(jsonPath("$.error").value("TAG_ACCESS_DENIED"));
+            }
             assertEquals(
                     tag.name(), tags.findById(tag.id())
                             .orElseThrow()
@@ -241,7 +307,7 @@ class TagControllerIntegrationTest {
                 .andExpect(jsonPath("$.error").value("TAG_ALREADY_EXISTS"));
     }
 
-    // Проверяет некорректные идентификаторы и переименование отсутствующего тега
+    // Проверяет некорректные ID, отсутствие тега и повторное удаление
     @ParameterizedTest
     @ValueSource(longs = {0, -1, 999999999})
     void rejectsInvalidAndMissingTagIds(
@@ -261,12 +327,20 @@ class TagControllerIntegrationTest {
             result.andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.error").value("TAG_NOT_FOUND"));
         }
+        var deletion = mvc.perform(delete("/tags/{tagId}", tagId).session(session(user)));
+        if (tagId <= 0) {
+            deletion.andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"));
+        } else {
+            deletion.andExpect(status().isNoContent());
+        }
     }
 
-    // Проверяет запрет создания и переименования тега без входа
+    // Проверяет запрет создания, переименования и удаления тега без входа
     @Test
     void rejectsAnonymousTagChanges() throws Exception {
-        for (MockHttpServletRequestBuilder request : List.of(post("/tags"), patch("/tags/1"))) {
+        for (MockHttpServletRequestBuilder request : List
+                .of(post("/tags"), patch("/tags/1"), delete("/tags/1"))) {
             mvc.perform(
                     request.contentType(MediaType.APPLICATION_JSON)
                             .content("{\"name\":\"Личный\"}")

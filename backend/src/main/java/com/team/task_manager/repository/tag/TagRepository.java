@@ -16,6 +16,10 @@ public interface TagRepository {
             String name
     );
 
+    void deleteById(
+            Long tagId
+    );
+
     List<TagWithOwnerDto> findAll();
 
     List<TagWithOwnerDto> findAll(

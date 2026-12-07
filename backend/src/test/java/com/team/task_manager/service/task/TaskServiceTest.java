@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.team.task_manager.controller.error.exception.tag.TagAccessDeniedException;
 import com.team.task_manager.controller.error.exception.tag.TagNotFoundException;
 import com.team.task_manager.controller.error.exception.tag.TaskTagAlreadyExistsException;
 import com.team.task_manager.controller.error.exception.task.*;
@@ -543,13 +544,13 @@ class TaskServiceTest {
         );
     }
 
-    // Проверяет поиск тега и добавление его к задаче
+    // Проверяет право назначения тега перед добавлением к задаче
     @Test
     void addsTag() {
         service.addTag(20L, 1L, 10L);
 
         verify(memberService).requireEditor(20L, 10L);
-        verify(tagService).findById(1L);
+        verify(tagService).requireAssignable(1L, 10L);
         verify(repository).addTag(20L, 1L);
     }
 
@@ -572,6 +573,7 @@ class TaskServiceTest {
 
         verify(repository).addTag(20L, 1L);
         verify(repository, times(2)).deleteTag(20L, 1L);
+        verify(tagService).requireAssignable(1L, 99L);
         verifyNoInteractions(memberService);
     }
 
@@ -608,7 +610,10 @@ class TaskServiceTest {
                         null
                 )
         );
-        when(tagService.findById(999L)).thenThrow(new TagNotFoundException(999L));
+        doThrow(new TagNotFoundException(999L)).when(tagService)
+                .requireExists(999L);
+        doThrow(new TagNotFoundException(999L)).when(tagService)
+                .requireAssignable(999L, 99L);
         when(repository.taskTagExists(20L, 1L)).thenReturn(true);
 
         assertThrows(TagNotFoundException.class, () -> service.addTag(20L, 999L, 99L));
@@ -622,9 +627,22 @@ class TaskServiceTest {
     // Проверяет исключение для отсутствующего тега
     @Test
     void rejectsMissingTag() {
-        when(tagService.findById(1L)).thenThrow(new TagNotFoundException(1L));
+        doThrow(new TagNotFoundException(1L)).when(tagService)
+                .requireAssignable(1L, 10L);
 
         assertThrows(TagNotFoundException.class, () -> service.addTag(20L, 1L, 10L));
+        verify(repository, never()).addTag(anyLong(), anyLong());
+    }
+
+    // Проверяет, что отказ в назначении чужого тега не создаёт связь с задачей
+    @Test
+    void rejectsAnotherUsersTag() {
+        doThrow(new TagAccessDeniedException(1L)).when(tagService)
+                .requireAssignable(1L, 10L);
+
+        assertThrows(TagAccessDeniedException.class, () -> service.addTag(20L, 1L, 10L));
+
+        verify(repository, never()).taskTagExists(anyLong(), anyLong());
         verify(repository, never()).addTag(anyLong(), anyLong());
     }
 
@@ -646,6 +664,7 @@ class TaskServiceTest {
         assertThrows(TaskAccessDeniedException.class, () -> service.deleteTag(20L, 1L, 10L));
         verify(repository, never()).addTag(anyLong(), anyLong());
         verify(repository, never()).deleteTag(anyLong(), anyLong());
+        verifyNoInteractions(tagService);
     }
 
     // Проверяет удаление тега из задачи
@@ -654,7 +673,8 @@ class TaskServiceTest {
         service.deleteTag(20L, 1L, 10L);
 
         verify(memberService).requireEditor(20L, 10L);
-        verify(tagService).findById(1L);
+        verify(tagService).requireExists(1L);
+        verify(tagService, never()).requireAssignable(anyLong(), anyLong());
         verify(repository).deleteTag(20L, 1L);
     }
 
@@ -665,5 +685,6 @@ class TaskServiceTest {
         service.deleteTag(20L, 1L, 10L);
 
         verify(repository, times(2)).deleteTag(20L, 1L);
+        verify(tagService, times(2)).requireExists(1L);
     }
 }

@@ -7,6 +7,8 @@ import com.team.task_manager.controller.error.exception.auth.UsernameAlreadyExis
 import com.team.task_manager.controller.error.exception.sort.EmptyTaskListException;
 import com.team.task_manager.controller.error.exception.sort.NullComparatorException;
 import com.team.task_manager.controller.error.exception.sort.UnsupportedSortAlgorithmException;
+import com.team.task_manager.controller.error.exception.tag.TagAccessDeniedException;
+import com.team.task_manager.controller.error.exception.tag.TagAlreadyExistsException;
 import com.team.task_manager.controller.error.exception.tag.TagNotFoundException;
 import com.team.task_manager.controller.error.exception.tag.TaskTagAlreadyExistsException;
 import com.team.task_manager.controller.error.exception.task.InvalidTaskFilterException;
@@ -244,6 +246,18 @@ public class GlobalExceptionHandler {
         );
     }
 
+    @ExceptionHandler(TagAccessDeniedException.class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    public ErrorResponse handleTagAccessDenied(
+            TagAccessDeniedException exception
+    ) {
+        return new ErrorResponse(
+                HttpStatus.FORBIDDEN.value(),
+                "TAG_ACCESS_DENIED",
+                "Недостаточно прав для выполнения действия с тегом"
+        );
+    }
+
     @ExceptionHandler(TagNotFoundException.class)
     @ResponseStatus(HttpStatus.NOT_FOUND)
     public ErrorResponse handleTagNotFound(
@@ -253,6 +267,16 @@ public class GlobalExceptionHandler {
                 HttpStatus.NOT_FOUND.value(),
                 "TAG_NOT_FOUND",
                 "Тег не найден"
+        );
+    }
+
+    @ExceptionHandler(TagAlreadyExistsException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public ErrorResponse handleTagAlreadyExists() {
+        return new ErrorResponse(
+                HttpStatus.CONFLICT.value(),
+                "TAG_ALREADY_EXISTS",
+                "Личный тег с таким названием уже существует"
         );
     }
 

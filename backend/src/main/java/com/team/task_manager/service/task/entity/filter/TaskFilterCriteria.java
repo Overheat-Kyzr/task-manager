@@ -3,13 +3,22 @@ package com.team.task_manager.service.task.entity.filter;
 import com.team.task_manager.controller.error.exception.task.InvalidTaskFilterException;
 import com.team.task_manager.jooq.generated.enums.TaskStatus;
 import java.time.OffsetDateTime;
+import java.util.Set;
 
 public record TaskFilterCriteria(
         TaskStatus status,
         Integer priority,
         OffsetDateTime deadlineFrom,
-        OffsetDateTime deadlineTo
+        OffsetDateTime deadlineTo,
+        Set<Long> tagIds
 ) {
+    public TaskFilterCriteria(
+            TaskStatus status, Integer priority, OffsetDateTime deadlineFrom,
+            OffsetDateTime deadlineTo
+    ) {
+        this(status, priority, deadlineFrom, deadlineTo, null);
+    }
+
     public boolean isEmpty() {
         for (var component : getClass().getRecordComponents()) {
             try {
@@ -28,6 +37,14 @@ public record TaskFilterCriteria(
     }
 
     public TaskFilterCriteria {
+        if (tagIds != null) {
+            if (tagIds.stream()
+                    .anyMatch(id -> id == null || id <= 0)) {
+                throw new InvalidTaskFilterException("Tag IDs must be positive");
+            }
+            tagIds = tagIds.isEmpty() ? null : Set.copyOf(tagIds);
+        }
+
         if (priority != null && (priority < 0 || priority > 10)) {
             throw new InvalidTaskFilterException("Priority must be between 0 and 10");
         }

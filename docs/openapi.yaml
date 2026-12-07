@@ -212,6 +212,7 @@ paths:
         - $ref: '#/components/parameters/PriorityFilter'
         - $ref: '#/components/parameters/DeadlineFromFilter'
         - $ref: '#/components/parameters/DeadlineToFilter'
+        - $ref: '#/components/parameters/TagIdsFilter'
         - $ref: '#/components/parameters/SortBy'
         - $ref: '#/components/parameters/SortDirection'
         - $ref: '#/components/parameters/SortAlgorithm'
@@ -404,6 +405,7 @@ paths:
         - $ref: '#/components/parameters/PriorityFilter'
         - $ref: '#/components/parameters/DeadlineFromFilter'
         - $ref: '#/components/parameters/DeadlineToFilter'
+        - $ref: '#/components/parameters/TagIdsFilter'
         - $ref: '#/components/parameters/SortBy'
         - $ref: '#/components/parameters/SortDirection'
       responses:
@@ -892,28 +894,172 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
   /tags:
+    post:
+      summary: Создать личный тег
+      description: |
+        Создаёт личный тег текущего пользователя, в том числе если он администратор.
+        Владелец берётся из сессии, выбрать другого владельца или создать общий тег нельзя.
+        Название обязательно, от 1 до 50 символов. Пробелы по краям удаляются перед сохранением.
+        У одного владельца нельзя создать дубли без учёта регистра и пробелов по краям.
+        Совпадение с названием общего тега или тега другого пользователя разрешено.
+        Тег не виден другим пользователям, пока не назначен доступной им совместной задаче.
+        Администратору тег доступен в полном каталоге GET /admin/tags.
+      operationId: createTag
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTagRequest'
+      responses:
+        '201':
+          description: Личный тег создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tag'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: Личный тег с таким названием уже существует (TAG_ALREADY_EXISTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     get:
-      summary: Получить список доступных тегов
-      description: Возвращает общий фиксированный список тегов для всех пользователей.
+      summary: Получить список тегов
+      description: |
+        При scope=ASSIGNABLE (по умолчанию) возвращает общие и личные теги текущего пользователя для назначения задачам.
+        При scope=VISIBLE дополнительно возвращает чужие теги, прикреплённые к задачам,
+        в которых текущий пользователь является участником с любой ролью.
+        Каждый тег возвращается один раз, даже если он прикреплён к нескольким доступным задачам.
+        Чужой тег исчезает из видимых, если больше не прикреплён ни к одной доступной задаче.
+        Эти правила действуют и для администратора; полный каталог доступен через GET /admin/tags.
+        Возвращает только id и name. Одноимённые теги различаются по id.
       operationId: getTags
+      parameters:
+        - name: scope
+          in: query
+          required: false
+          description: ASSIGNABLE — теги для назначения; VISIBLE — все видимые теги для фильтрации задач
+          schema:
+            type: string
+            enum: [ASSIGNABLE, VISIBLE]
+            default: ASSIGNABLE
       responses:
         '200':
-          description: Список тегов
+          description: Список тегов без повторов, по возрастанию ID
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: '#/components/schemas/Tag'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /tags/{tagId}:
+    parameters:
+      - $ref: '#/components/parameters/TagId'
+    delete:
+      summary: Удалить личный тег
+      description: |
+        Доступно только владельцу личного тега, включая администратора для его собственных тегов.
+        Чужие и общие теги через эту ручку удалить нельзя.
+        Вместе с тегом удаляются все его привязки к задачам, включая совместные.
+        Сами задачи и другие теги сохраняются.
+        Повторное удаление и удаление отсутствующего тега возвращают 204.
+      operationId: deleteTag
+      responses:
+        '204':
+          description: Тег и его привязки удалены или тег уже отсутствует
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Тег общий или принадлежит другому пользователю (TAG_ACCESS_DENIED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    patch:
+      summary: Переименовать личный тег
+      description: |
+        Доступно только владельцу личного тега, включая администратора для его собственных тегов.
+        Чужие и общие теги через эту ручку переименовывать нельзя.
+        Название обязательно, от 1 до 50 символов. Пробелы по краям удаляются перед сохранением.
+        Занятое название у того же владельца возвращает 409 без учёта регистра и пробелов по краям.
+        Совпадение с общим тегом или тегом другого пользователя разрешено.
+        Повторное сохранение собственного названия разрешено.
+        Идентификатор, владелец и привязки к задачам сохраняются; задачи отображают новое название.
+      operationId: updateTag
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTagRequest'
+      responses:
+        '204':
+          description: Название тега обновлено
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Тег общий или принадлежит другому пользователю (TAG_ACCESS_DENIED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Тег не найден (TAG_NOT_FOUND)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Личный тег с таким названием уже существует (TAG_ALREADY_EXISTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /admin/tags:
+    get:
+      summary: Получить полный каталог тегов с владельцами
+      description: |
+        Доступно только администратору. Возвращает все общие и личные теги без ограничения по пользователю.
+        ownerUserId и ownerUsername позволяют различать одноимённые личные теги.
+        Для общих тегов оба поля владельца равны null.
+      operationId: getAdminTags
+      responses:
+        '200':
+          description: Полный каталог тегов по возрастанию ID
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TagWithOwner'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /tasks/{taskId}/tags/{tagId}:
     parameters:
       - $ref: '#/components/parameters/TaskId'
       - $ref: '#/components/parameters/TagId'
     post:
       summary: Добавить тег к задаче
-      description: Операция доступна владельцу и редактору задачи, а также администратору независимо от участия в задаче.
+      description: |
+        Операция доступна владельцу и редактору задачи, а также администратору независимо от участия в задаче.
+        Обычный пользователь может назначить только общий тег или свой личный тег.
+        Чужие личные теги обычному пользователю назначать нельзя, даже если они видны на совместных задачах.
+        ADMIN может назначать любые теги на любые задачи.
       operationId: addTaskTag
       responses:
         '204':
@@ -923,7 +1069,11 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: Нет права редактировать задачу (TASK_ACCESS_DENIED) или обычный пользователь пытается назначить чужой личный тег (TAG_ACCESS_DENIED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Задача или тег не найдены
           content:
@@ -938,7 +1088,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
     delete:
       summary: Удалить тег у задачи
-      description: Операция доступна владельцу и редактору задачи, а также администратору независимо от участия в задаче. Сам тег из справочника не удаляется. Повторное удаление связи с существующим тегом возвращает 204.
+      description: Операция доступна владельцу и редактору задачи, а также администратору независимо от участия в задаче. Можно снять любой прикреплённый тег, включая чужой личный. Сам тег из справочника не удаляется. Повторное удаление связи с существующим тегом возвращает 204.
       operationId: deleteTaskTag
       responses:
         '204':
@@ -1041,6 +1191,28 @@ components:
         type: string
         format: date-time
         example: '2026-10-31T23:59:59Z'
+    TagIdsFilter:
+      name: tagIds
+      in: query
+      required: false
+      style: form
+      explode: true
+      description: |
+        Идентификаторы тегов: tagIds=1&tagIds=2 или tagIds=1,2.
+        Задача должна содержать хотя бы один выбранный тег (OR).
+        Остальные фильтры применяются одновременно с фильтром тегов (AND).
+        Отсутствующий параметр или пустой список не ограничивают выборку; повторяющиеся ID игнорируются.
+        Сравнение идёт по ID, а не по названию или владельцу тега.
+        Можно использовать чужие теги совместных задач; доступ к самим задачам не расширяется.
+        Неизвестные положительные ID не дают совпадений, некорректные ID возвращают 400.
+        Теги для фильтрации доступны через GET /tags?scope=VISIBLE, полный каталог администратора — GET /admin/tags.
+      schema:
+        type: array
+        items:
+          type: integer
+          format: int64
+          minimum: 1
+      example: [1, 2]
     SortBy:
       name: sortBy
       in: query
@@ -1068,6 +1240,28 @@ components:
         enum: [QUICK, INSERTION, MERGE]
         default: MERGE
   schemas:
+    UpdateTagRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: Новое непустое название тега; пробелы по краям удаляются перед сохранением
+          example: Учебный проект
+    CreateTagRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: Непустое название тега; пробелы по краям удаляются перед сохранением
+          example: Курсовая
     Tag:
       type: object
       additionalProperties: false
@@ -1081,6 +1275,31 @@ components:
           type: string
           maxLength: 50
           example: Работа
+    TagWithOwner:
+      type: object
+      additionalProperties: false
+      required: [id, name, ownerUserId, ownerUsername]
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        name:
+          type: string
+          maxLength: 50
+          example: Работа
+        ownerUserId:
+          type: integer
+          format: int64
+          nullable: true
+          description: Идентификатор владельца личного тега; null для общего тега
+          example: null
+        ownerUsername:
+          type: string
+          maxLength: 50
+          nullable: true
+          description: Логин владельца для различения одноимённых тегов; null для общего тега
+          example: null
     RegisterRequest:
       type: object
       additionalProperties: false

@@ -1,7 +1,12 @@
 package com.team.task_manager.repository.tag;
 
 import static com.team.task_manager.jooq.generated.Tables.TAGS;
+import static com.team.task_manager.jooq.generated.Tables.TASK_MEMBERS;
+import static com.team.task_manager.jooq.generated.Tables.TASK_TAGS;
+import static com.team.task_manager.jooq.generated.Tables.USERS;
+import static org.jooq.Records.mapping;
 
+import com.team.task_manager.repository.tag.entity.TagWithOwnerDto;
 import com.team.task_manager.repository.tag.entity.TagDto;
 import java.util.List;
 import java.util.Optional;
@@ -15,30 +20,104 @@ public class JooqTagRepository implements TagRepository {
     private final DSLContext dsl;
 
     @Override
-    public List<TagDto> findAll() {
-        return dsl.select(TAGS.ID, TAGS.NAME)
-                .from(TAGS)
-                .orderBy(TAGS.ID)
-                .fetch(
-                        record -> new TagDto(
-                                record.get(TAGS.ID),
-                                record.get(TAGS.NAME)
-                        )
-                );
+    public Optional<TagDto> create(
+            String name,
+            Long ownerUserId
+    ) {
+        return dsl.insertInto(TAGS)
+                .set(TAGS.NAME, name)
+                .set(TAGS.OWNER_USER_ID, ownerUserId)
+                .onConflictDoNothing()
+                .returningResult(TAGS.ID, TAGS.NAME)
+                .fetchOptional(mapping(TagDto::new));
     }
 
     @Override
-    public Optional<TagDto> findById(
+    public boolean update(
+            Long tagId,
+            String name
+    ) {
+        return dsl.update(TAGS)
+                .set(TAGS.NAME, name)
+                .where(TAGS.ID.eq(tagId))
+                .execute() == 1;
+    }
+
+    @Override
+    public void deleteById(
             Long tagId
     ) {
-        return dsl.select(TAGS.ID, TAGS.NAME)
-                .from(TAGS)
+        dsl.deleteFrom(TAGS)
                 .where(TAGS.ID.eq(tagId))
-                .fetchOptional(
-                        record -> new TagDto(
-                                record.get(TAGS.ID),
-                                record.get(TAGS.NAME)
-                        )
-                );
+                .execute();
+    }
+
+    @Override
+    public List<TagWithOwnerDto> findAll() {
+        return dsl.select(TAGS.ID, TAGS.NAME, TAGS.OWNER_USER_ID, USERS.USERNAME)
+                .from(TAGS)
+                .leftJoin(USERS)
+                .on(USERS.ID.eq(TAGS.OWNER_USER_ID))
+                .orderBy(TAGS.ID)
+                .fetch(mapping(TagWithOwnerDto::new));
+    }
+
+    @Override
+    public List<TagWithOwnerDto> findAll(
+            Long userId
+    ) {
+        return dsl.select(TAGS.ID, TAGS.NAME, TAGS.OWNER_USER_ID, USERS.USERNAME)
+                .from(TAGS)
+                .leftJoin(USERS)
+                .on(USERS.ID.eq(TAGS.OWNER_USER_ID))
+                .where(TAGS.OWNER_USER_ID.isNull())
+                .or(TAGS.OWNER_USER_ID.eq(userId))
+                .orderBy(TAGS.ID)
+                .fetch(mapping(TagWithOwnerDto::new));
+    }
+
+    @Override
+    public List<TagWithOwnerDto> findVisible(
+            Long userId
+    ) {
+        return dsl.select(TAGS.ID, TAGS.NAME, TAGS.OWNER_USER_ID, USERS.USERNAME)
+                .from(TAGS)
+                .leftJoin(USERS)
+                .on(USERS.ID.eq(TAGS.OWNER_USER_ID))
+                .where(TAGS.OWNER_USER_ID.isNull())
+                .or(TAGS.OWNER_USER_ID.eq(userId))
+                .orExists(
+                        dsl.selectOne()
+                                .from(TASK_TAGS)
+                                .join(TASK_MEMBERS)
+                                .on(TASK_MEMBERS.TASK_ID.eq(TASK_TAGS.TASK_ID))
+                                .where(TASK_TAGS.TAG_ID.eq(TAGS.ID))
+                                .and(TASK_MEMBERS.USER_ID.eq(userId))
+                )
+                .orderBy(TAGS.ID)
+                .fetch(mapping(TagWithOwnerDto::new));
+    }
+
+    @Override
+    public boolean existsById(
+            Long tagId
+    ) {
+        return dsl.fetchExists(
+                dsl.selectOne()
+                        .from(TAGS)
+                        .where(TAGS.ID.eq(tagId))
+        );
+    }
+
+    @Override
+    public Optional<TagWithOwnerDto> findById(
+            Long tagId
+    ) {
+        return dsl.select(TAGS.ID, TAGS.NAME, TAGS.OWNER_USER_ID, USERS.USERNAME)
+                .from(TAGS)
+                .leftJoin(USERS)
+                .on(USERS.ID.eq(TAGS.OWNER_USER_ID))
+                .where(TAGS.ID.eq(tagId))
+                .fetchOptional(mapping(TagWithOwnerDto::new));
     }
 }

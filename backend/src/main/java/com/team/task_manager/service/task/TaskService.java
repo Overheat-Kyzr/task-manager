@@ -290,7 +290,7 @@ public class TaskService {
             Long userId
     ) {
         requireTaskEditor(taskId, userId);
-        tagService.findById(tagId);
+        tagService.requireAssignable(tagId, userId);
 
         if (taskRepository.taskTagExists(taskId, tagId)) {
             throw new TaskTagAlreadyExistsException(
@@ -309,7 +309,7 @@ public class TaskService {
             Long userId
     ) {
         requireTaskEditor(taskId, userId);
-        tagService.findById(tagId);
+        tagService.requireExists(tagId);
 
         taskRepository.deleteTag(taskId, tagId);
     }

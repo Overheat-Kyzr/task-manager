@@ -32,6 +32,7 @@ import com.team.task_manager.service.task.entity.sort.SortDirection;
 import com.team.task_manager.service.task.entity.sort.TaskSortField;
 import com.team.task_manager.service.task.entity.sort.TopNAlgorithm;
 import java.time.OffsetDateTime;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -168,7 +169,7 @@ class TaskControllerTest {
     @ParameterizedTest
     @ValueSource(
             strings = {"/tasks", "/tasks?direction=&algorithm=", "/tasks?algorithm=QUICK",
-                    "/tasks?algorithm=UNKNOWN"}
+                    "/tasks?algorithm=UNKNOWN", "/tasks?tagIds="}
     )
     void doesNotRequestSortingWhenSortFieldIsMissing(
             String url
@@ -204,7 +205,8 @@ class TaskControllerTest {
                                 TaskStatus.planned,
                                 3,
                                 deadlineFrom,
-                                deadlineTo
+                                deadlineTo,
+                                Set.of(1L, 2L)
                         ), TaskSortField.DEADLINE, SortDirection.DESC
                 )
         ).thenReturn(
@@ -219,6 +221,7 @@ class TaskControllerTest {
                         .queryParam("priority", "3")
                         .queryParam("deadlineFrom", deadlineFrom.toString())
                         .queryParam("deadlineTo", deadlineTo.toString())
+                        .queryParam("tagIds", "1", "2", "2")
                         .queryParam("sortBy", "DEADLINE")
                         .queryParam("direction", "DESC")
                         .queryParam("algorithm", "QUICK")
@@ -230,7 +233,8 @@ class TaskControllerTest {
                         TaskStatus.planned,
                         3,
                         deadlineFrom,
-                        deadlineTo
+                        deadlineTo,
+                        Set.of(1L, 2L)
                 ), TaskSortField.DEADLINE, SortDirection.DESC
         );
     }

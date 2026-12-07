@@ -146,7 +146,7 @@ class TaskMapperTest {
         );
     }
 
-    // Проверяет перенос тегов в ответ API
+    // Проверяет перенос простых тегов в ответы задачи и списка
     @Test
     void mapsTaskTagsToApiResponse() {
         TaskDto task = new TaskDto(
@@ -183,6 +183,10 @@ class TaskMapperTest {
                 "Важное", response.tags()
                         .getFirst()
                         .name()
+        );
+        assertEquals(
+                response.tags(), mapper.toListItemResponse(task)
+                        .tags()
         );
     }
 }

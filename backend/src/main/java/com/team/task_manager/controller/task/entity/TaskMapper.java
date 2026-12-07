@@ -30,7 +30,8 @@ public class TaskMapper {
                 toDatabaseStatus(request.status()),
                 request.priority(),
                 request.deadlineFrom(),
-                request.deadlineTo()
+                request.deadlineTo(),
+                request.tagIds()
         );
     }
 

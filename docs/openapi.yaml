@@ -176,12 +176,161 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /admin/tasks:
+    get:
+      summary: Получить все задачи для администрирования
+      description: |
+        Доступно только ADMIN, участие в задачах не требуется.
+        Без userId возвращаются задачи всех пользователей, без дублей.
+        userId выбирает задачи, в которых пользователь участвует с любой ролью: owner, editor или viewer.
+        Для отсутствующего пользователя возвращается пустой список.
+        Остальные фильтры, поля сортировки и формат ответа совпадают с GET /tasks.
+        Алгоритм выбирается параметром algorithm: MERGE, QUICK или INSERTION, по умолчанию MERGE.
+        Без sortBy сортировка алгоритмом не выполняется.
+        executionTimeMs включает фильтрацию в памяти и запрошенную сортировку.
+        SQL-выборка, в том числе фильтр по участнику, и сборка ответа в замер не входят.
+      operationId: getAdminTasks
+      parameters:
+        - $ref: '#/components/parameters/UserIdFilter'
+        - $ref: '#/components/parameters/StatusFilter'
+        - $ref: '#/components/parameters/PriorityFilter'
+        - $ref: '#/components/parameters/DeadlineFromFilter'
+        - $ref: '#/components/parameters/DeadlineToFilter'
+        - $ref: '#/components/parameters/SortBy'
+        - $ref: '#/components/parameters/SortDirection'
+        - $ref: '#/components/parameters/SortAlgorithm'
+      responses:
+        '200':
+          description: Список задач и время выполнения алгоритмов
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskListAlgorithmResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      summary: Создать задачу выбранному пользователю
+      description: |
+        Доступно только ADMIN. ownerUserId обязателен и должен указывать на существующего пользователя.
+        Выбранный пользователь становится автором и единственным участником с ролью owner.
+        Администратор автоматически в участники не добавляется. Начальный статус — planned.
+        Создание задачи и добавление владельца выполняются в одной транзакции.
+      operationId: createAdminTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAdminTaskRequest'
+      responses:
+        '201':
+          description: Задача создана, возвращаются подробности с владельцем
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskDetails'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Владелец не найден (USER_NOT_FOUND)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Нарушено ограничение целостности данных
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+  /admin/tasks/{taskId}:
+    parameters:
+      - $ref: '#/components/parameters/TaskId'
+    get:
+      summary: Получить подробности любой задачи
+      description: Доступно только ADMIN, участие в задаче не требуется. Включает участников, зависимости и теги
+      operationId: getAdminTaskById
+      responses:
+        '200':
+          description: Подробности задачи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskDetails'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/TaskNotFound'
+    patch:
+      summary: Изменить любую задачу
+      description: |
+        Доступно только ADMIN, участие в задаче не требуется.
+        Используются правила частичного обновления PATCH /tasks/{taskId}: неуказанные поля сохраняются,
+        явный null у deadline удаляет срок. Владельца этим запросом изменить нельзя.
+        Завершение разрешено только после выполнения всех прямых зависимостей.
+      operationId: updateAdminTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTaskRequest'
+      responses:
+        '204':
+          description: Задача обновлена
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/TaskNotFound'
+        '409':
+          description: Есть невыполненные зависимости (TASK_COMPLETION_BLOCKED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+    delete:
+      summary: Удалить любую задачу
+      description: |
+        Доступно только ADMIN, участие в задаче не требуется.
+        Прямые зависимости удаляемой задачи назначаются её прямым зависимым задачам без дублей.
+        Записи участия, отметки тегами и прежние связи удаляются вместе с задачей, сами общие теги сохраняются.
+        Отсутствующая задача также возвращает 204. Ответ не содержит тела.
+      operationId: deleteAdminTask
+      responses:
+        '204':
+          description: Задача удалена или уже отсутствует
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /tasks:
     get:
       summary: Получить список задач
       description: |
         Все фильтры необязательные. Если задана граница дедлайна, задачи без дедлайна исключаются.
-        Сортировка применяется только при переданном параметре `sortBy`.
+        При переданном `sortBy` применяется сортировка MERGE. Выбор алгоритма в этой ручке не предусмотрен.
         `executionTimeMs` включает вызов фильтрации и сортировку, если она запрошена.
         Без фильтров и `sortBy` измеряется быстрый возврат исходного списка.
       operationId: getTasks
@@ -192,7 +341,6 @@ paths:
         - $ref: '#/components/parameters/DeadlineToFilter'
         - $ref: '#/components/parameters/SortBy'
         - $ref: '#/components/parameters/SortDirection'
-        - $ref: '#/components/parameters/SortAlgorithm'
       responses:
         '200':
           description: Список задач
@@ -399,7 +547,7 @@ paths:
       - $ref: '#/components/parameters/TaskId'
     get:
       summary: Получить задачу по идентификатору
-      description: Задача доступна любому её участнику.
+      description: Задача доступна любому её участнику и администратору.
       operationId: getTaskById
       responses:
         '200':
@@ -422,7 +570,8 @@ paths:
         Передаются только поля, которые нужно изменить. Неуказанные поля не
         перезаписываются, в том числе при одновременном редактировании разных полей
         участниками. При изменении одного поля сохраняется значение из последней
-        записи. Пустой объект не изменяет задачу. Изменение доступно владельцу и редактору.
+        записи. Пустой объект не изменяет задачу. Изменение доступно владельцу, редактору
+        и администратору, которому участие в задаче не требуется.
         Установить статус completed можно только после выполнения всех прямых
         зависимостей задачи. Иначе возвращается 409 с кодом TASK_COMPLETION_BLOCKED.
       operationId: updateTask
@@ -460,7 +609,7 @@ paths:
       description: >-
         Перед удалением прямые зависимости задачи назначаются всем задачам,
         которые напрямую зависели от неё. Существующие связи не дублируются. Удаление
-        доступно только владельцу.
+        доступно владельцу и администратору, которому участие в задаче не требуется.
       operationId: deleteTask
       responses:
         '204':
@@ -529,7 +678,7 @@ paths:
       - $ref: '#/components/parameters/TaskId'
     get:
       summary: Получить участников задачи
-      description: Доступно любому участнику задачи.
+      description: Доступно любому участнику задачи и администратору.
       operationId: getTaskMembers
       responses:
         '200':
@@ -744,6 +893,15 @@ components:
       in: path
       required: true
       description: Идентификатор пользователя
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    UserIdFilter:
+      name: userId
+      in: query
+      required: false
+      description: Фильтр по участнику с любой ролью; без параметра возвращаются все задачи
       schema:
         type: integer
         format: int64
@@ -1091,6 +1249,37 @@ components:
           nullable: true
           format: date-time
           example: '2026-11-15T18:00:00Z'
+    CreateAdminTaskRequest:
+      type: object
+      additionalProperties: false
+      required: [ownerUserId, name, priority]
+      properties:
+        ownerUserId:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Существующий пользователь, который станет автором и владельцем задачи
+          example: 2
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: Подготовить отчёт
+        description:
+          type: string
+          nullable: true
+          maxLength: 5000
+          default: ''
+        priority:
+          type: integer
+          minimum: 0
+          maximum: 10
+          example: 5
+        deadline:
+          type: string
+          nullable: true
+          format: date-time
+          example: '2026-12-10T12:00:00Z'
     UpdateTaskRequest:
       type: object
       additionalProperties: false

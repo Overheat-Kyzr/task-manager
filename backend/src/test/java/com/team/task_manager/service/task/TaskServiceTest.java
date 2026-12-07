@@ -13,6 +13,9 @@ import com.team.task_manager.repository.task.entity.TaskDependencyDto;
 import com.team.task_manager.repository.task.entity.TaskDto;
 import com.team.task_manager.repository.task.entity.TaskUpdateDto;
 import com.team.task_manager.service.tag.TagService;
+import com.team.task_manager.service.user.UserService;
+import com.team.task_manager.repository.user.entity.UserDto;
+import com.team.task_manager.repository.user.entity.UserRole;
 import com.team.task_manager.service.task.entity.filter.TaskFilterCriteria;
 import com.team.task_manager.service.task.entity.sort.*;
 import java.util.List;
@@ -21,15 +24,24 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class TaskServiceTest {
+    private static final UserDto ACCESS = new UserDto(
+            10L,
+            "egor",
+            "hash",
+            UserRole.USER,
+            null
+    );
     private final TaskRepository repository = mock(TaskRepository.class);
     private final TagService tagService = mock(TagService.class);
     private final TaskMemberService memberService = mock(TaskMemberService.class);
+    private final TaskSorter sorter = spy(new TaskSorter());
     private final TaskService service = new TaskService(
             repository,
             tagService,
             memberService,
             new TaskFilter(),
-            new TaskSorter()
+            sorter,
+            mock(UserService.class)
     );
     private final TaskDto task = new TaskDto(
             20L,
@@ -123,7 +135,7 @@ class TaskServiceTest {
         when(repository.findAllByUserId(10L)).thenReturn(List.of(task));
 
         var result = service.findAll(
-                10L, new TaskFilterCriteria(
+                ACCESS, 999L, new TaskFilterCriteria(
                         null,
                         null,
                         null,
@@ -133,6 +145,8 @@ class TaskServiceTest {
 
         assertEquals(List.of(task), result.result());
         assertTrue(result.executionTimeMs() >= 0);
+        verify(repository).findAllByUserId(10L);
+        verify(repository, never()).findAll();
     }
 
     // Проверяет применение фильтра и сортировки к задачам пользователя
@@ -152,29 +166,32 @@ class TaskServiceTest {
         when(repository.findAllByUserId(10L)).thenReturn(List.of(lowPriority, task));
 
         var result = service.findAll(
-                10L, new TaskFilterCriteria(
+                ACCESS, null, new TaskFilterCriteria(
                         TaskStatus.planned,
                         5,
                         null,
                         null
-                ), TaskSortField.PRIORITY, SortDirection.DESC, SortAlgorithm.MERGE
+                ), TaskSortField.PRIORITY, SortDirection.DESC, SortAlgorithm.QUICK
         );
 
         assertEquals(List.of(task), result.result());
         assertTrue(result.executionTimeMs() >= 0);
+        verify(sorter).sort(
+                List.of(task), SortAlgorithm.MERGE, TaskSortField.PRIORITY, SortDirection.DESC
+        );
     }
 
     // Проверяет получение задачи по ID с проверкой доступа
     @Test
     void returnsTaskById() {
-        assertEquals(task, service.findById(20L, 10L));
+        assertEquals(task, service.findById(20L, ACCESS));
         verify(memberService).requireAccess(20L, 10L);
     }
 
     // Проверяет исключение для отсутствующей задачи
     @Test
     void rejectsMissingTask() {
-        assertThrows(TaskNotFoundException.class, () -> service.findById(999L, 10L));
+        assertThrows(TaskNotFoundException.class, () -> service.findById(999L, ACCESS));
     }
 
     // Проверяет запрет чтения задачи без доступа
@@ -183,7 +200,7 @@ class TaskServiceTest {
         doThrow(new TaskAccessDeniedException(20L)).when(memberService)
                 .requireAccess(20L, 10L);
 
-        assertThrows(TaskAccessDeniedException.class, () -> service.findById(20L, 10L));
+        assertThrows(TaskAccessDeniedException.class, () -> service.findById(20L, ACCESS));
     }
 
     // Проверяет передачу изменения названия в репозиторий
@@ -191,7 +208,7 @@ class TaskServiceTest {
     void updatesTaskName() {
         when(repository.update(20L, update)).thenReturn(Optional.of(task));
 
-        assertEquals(task, service.update(20L, update, 10L));
+        assertEquals(task, service.update(20L, update, ACCESS));
         verify(memberService).requireEditor(20L, 10L);
         verify(repository).update(20L, update);
     }
@@ -202,14 +219,14 @@ class TaskServiceTest {
         doThrow(new TaskAccessDeniedException(20L)).when(memberService)
                 .requireEditor(20L, 10L);
 
-        assertThrows(TaskAccessDeniedException.class, () -> service.update(20L, update, 10L));
+        assertThrows(TaskAccessDeniedException.class, () -> service.update(20L, update, ACCESS));
         verify(repository, never()).update(anyLong(), any());
     }
 
     // Проверяет запрет изменения отсутствующей задачи
     @Test
     void rejectsUpdateOfMissingTask() {
-        assertThrows(TaskNotFoundException.class, () -> service.update(999L, update, 10L));
+        assertThrows(TaskNotFoundException.class, () -> service.update(999L, update, ACCESS));
     }
 
     // Проверяет ошибку, если задача исчезла во время обновления
@@ -217,7 +234,7 @@ class TaskServiceTest {
     void rejectsTaskDisappearingDuringUpdate() {
         when(repository.update(20L, update)).thenReturn(Optional.empty());
 
-        assertThrows(TaskNotFoundException.class, () -> service.update(20L, update, 10L));
+        assertThrows(TaskNotFoundException.class, () -> service.update(20L, update, ACCESS));
     }
 
     // Проверяет запрет завершения задачи с запланированной зависимостью
@@ -243,7 +260,7 @@ class TaskServiceTest {
         );
 
         assertThrows(
-                TaskCompletionBlockedException.class, () -> service.update(20L, completion, 10L)
+                TaskCompletionBlockedException.class, () -> service.update(20L, completion, ACCESS)
         );
         verify(repository, never()).update(anyLong(), any());
     }
@@ -271,7 +288,7 @@ class TaskServiceTest {
         );
 
         assertThrows(
-                TaskCompletionBlockedException.class, () -> service.update(20L, completion, 10L)
+                TaskCompletionBlockedException.class, () -> service.update(20L, completion, ACCESS)
         );
         verify(repository, never()).update(anyLong(), any());
     }
@@ -300,7 +317,7 @@ class TaskServiceTest {
         when(repository.update(20L, completion)).thenReturn(Optional.of(task));
 
         assertEquals(
-                dependent.dependencies(), service.update(20L, completion, 10L)
+                dependent.dependencies(), service.update(20L, completion, ACCESS)
                         .dependencies()
         );
         verify(repository).update(20L, completion);
@@ -319,7 +336,7 @@ class TaskServiceTest {
         );
         when(repository.update(20L, completion)).thenReturn(Optional.of(task));
 
-        service.update(20L, completion, 10L);
+        service.update(20L, completion, ACCESS);
 
         verify(repository).update(20L, completion);
     }
@@ -342,7 +359,7 @@ class TaskServiceTest {
         );
         when(repository.update(20L, update)).thenReturn(Optional.of(task));
 
-        service.update(20L, update, 10L);
+        service.update(20L, update, ACCESS);
 
         verify(repository).update(20L, update);
     }
@@ -360,7 +377,7 @@ class TaskServiceTest {
         );
         when(repository.update(20L, clearDeadline)).thenReturn(Optional.of(task));
 
-        service.update(20L, clearDeadline, 10L);
+        service.update(20L, clearDeadline, ACCESS);
 
         verify(repository).update(20L, clearDeadline);
     }
@@ -371,7 +388,7 @@ class TaskServiceTest {
         when(repository.findDependencyIds(20L)).thenReturn(List.of(1L, 2L));
         when(repository.findDependentIds(20L)).thenReturn(List.of(30L));
 
-        service.delete(20L, 10L);
+        service.delete(20L, ACCESS);
 
         verify(memberService).requireOwner(20L, 10L);
         verify(repository).addDependencyIfAbsent(30L, 1L);
@@ -385,7 +402,7 @@ class TaskServiceTest {
         when(repository.findDependencyIds(20L)).thenReturn(List.of(30L));
         when(repository.findDependentIds(20L)).thenReturn(List.of(30L));
 
-        service.delete(20L, 10L);
+        service.delete(20L, ACCESS);
 
         verify(repository, never()).addDependencyIfAbsent(30L, 30L);
         verify(repository).deleteById(20L);
@@ -394,7 +411,7 @@ class TaskServiceTest {
     // Проверяет отсутствие ошибки и удаления при отсутствующей задаче
     @Test
     void deletingMissingTaskDoesNothing() {
-        service.delete(999L, 10L);
+        service.delete(999L, ACCESS);
 
         verify(repository, never()).deleteById(anyLong());
         verifyNoInteractions(memberService);
@@ -406,7 +423,7 @@ class TaskServiceTest {
         doThrow(new TaskAccessDeniedException(20L)).when(memberService)
                 .requireOwner(20L, 10L);
 
-        assertThrows(TaskAccessDeniedException.class, () -> service.delete(20L, 10L));
+        assertThrows(TaskAccessDeniedException.class, () -> service.delete(20L, ACCESS));
         verify(repository, never()).deleteById(anyLong());
     }
 

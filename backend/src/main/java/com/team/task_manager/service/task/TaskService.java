@@ -13,6 +13,8 @@ import com.team.task_manager.repository.task.TaskRepository;
 import com.team.task_manager.repository.task.entity.TaskDependencyDto;
 import com.team.task_manager.repository.task.entity.TaskDto;
 import com.team.task_manager.repository.task.entity.TaskUpdateDto;
+import com.team.task_manager.repository.user.entity.UserDto;
+import com.team.task_manager.repository.user.entity.UserRole;
 import com.team.task_manager.service.algorithm.AlgorithmResult;
 import com.team.task_manager.service.algorithm.AlgorithmTimer;
 import com.team.task_manager.service.algorithm.graph.AdjacencyMatrixGraph;
@@ -24,6 +26,7 @@ import com.team.task_manager.service.task.entity.sort.SortAlgorithm;
 import com.team.task_manager.service.task.entity.sort.SortDirection;
 import com.team.task_manager.service.task.entity.sort.TaskSortField;
 import com.team.task_manager.service.task.entity.sort.TopNAlgorithm;
+import com.team.task_manager.service.user.UserService;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -45,6 +48,7 @@ public class TaskService {
     private final TaskMemberService taskMemberService;
     private final TaskFilter taskFilter;
     private final TaskSorter taskSorter;
+    private final UserService userService;
 
     @Transactional(readOnly = true)
     public List<TaskDto> findAll(
@@ -55,31 +59,62 @@ public class TaskService {
 
     @Transactional(readOnly = true)
     public AlgorithmResult<List<TaskDto>> findAll(
+            UserDto user,
+            TaskFilterCriteria filterCriteria,
+            TaskSortField sortField,
+            SortDirection sortDirection
+    ) {
+        return filterAndSort(
+                taskRepository.findAllByUserId(user.id()), filterCriteria, sortField, sortDirection,
+                SortAlgorithm.MERGE
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public AlgorithmResult<List<TaskDto>> findAll(
+            UserDto user,
             Long userId,
             TaskFilterCriteria filterCriteria,
             TaskSortField sortField,
             SortDirection sortDirection,
             SortAlgorithm sortAlgorithm
     ) {
-        List<TaskDto> tasks = taskRepository.findAllByUserId(userId);
+        Long participantUserId = user.role() == UserRole.ADMIN ? userId : user.id();
+        List<TaskDto> tasks = participantUserId == null
+                ? taskRepository.findAll()
+                : taskRepository.findAllByUserId(participantUserId);
+        SortAlgorithm algorithm = user.role() == UserRole.ADMIN
+                ? sortAlgorithm
+                : SortAlgorithm.MERGE;
+        return filterAndSort(tasks, filterCriteria, sortField, sortDirection, algorithm);
+    }
+
+    private AlgorithmResult<List<TaskDto>> filterAndSort(
+            List<TaskDto> tasks,
+            TaskFilterCriteria filterCriteria,
+            TaskSortField sortField,
+            SortDirection sortDirection,
+            SortAlgorithm algorithm
+    ) {
         return AlgorithmTimer.measure(() -> {
             List<TaskDto> filteredTasks = taskFilter.filter(tasks, filterCriteria);
             if (sortField == null) {
                 return filteredTasks;
             }
-            return taskSorter.sort(filteredTasks, sortAlgorithm, sortField, sortDirection);
+            return taskSorter.sort(filteredTasks, algorithm, sortField, sortDirection);
         });
     }
 
     @Transactional(readOnly = true)
     public TaskDto findById(
             Long taskId,
-            Long userId
+            UserDto user
     ) {
-        TaskDto task = taskRepository.findById(taskId)
-                .orElseThrow(() -> new TaskNotFoundException(taskId));
+        TaskDto task = requireTask(taskId);
 
-        taskMemberService.requireAccess(taskId, userId);
+        if (user.role() != UserRole.ADMIN) {
+            taskMemberService.requireAccess(taskId, user.id());
+        }
 
         return task;
     }
@@ -101,6 +136,7 @@ public class TaskService {
             TaskDto task,
             Long userId
     ) {
+        userService.findById(userId);
         TaskDto createdTask = taskRepository.create(
                 new TaskDto(
                         null,
@@ -123,10 +159,12 @@ public class TaskService {
     public TaskDto update(
             Long taskId,
             TaskUpdateDto update,
-            Long userId
+            UserDto user
     ) {
-        TaskDto task = requireTaskEditor(taskId, userId);
-
+        TaskDto task = requireTask(taskId);
+        if (user.role() != UserRole.ADMIN) {
+            taskMemberService.requireEditor(taskId, user.id());
+        }
         if (update.status() == TaskStatus.completed && task.dependencies()
                 .stream()
                 .anyMatch(dependency -> dependency.status() != TaskStatus.completed)) {
@@ -144,15 +182,16 @@ public class TaskService {
     @Transactional
     public void delete(
             Long taskId,
-            Long userId
+            UserDto user
     ) {
         if (taskRepository.findById(taskId)
                 .isEmpty()) {
             return;
         }
 
-        taskMemberService.requireOwner(taskId, userId);
-
+        if (user.role() != UserRole.ADMIN) {
+            taskMemberService.requireOwner(taskId, user.id());
+        }
         List<Long> dependencyIds = taskRepository.findDependencyIds(taskId);
         List<Long> dependentIds = taskRepository.findDependentIds(taskId);
         for (Long dependentTaskId : dependentIds) {
@@ -252,12 +291,18 @@ public class TaskService {
             Long taskId,
             Long userId
     ) {
-        TaskDto task = taskRepository.findById(taskId)
-                .orElseThrow(() -> new TaskNotFoundException(taskId));
+        TaskDto task = requireTask(taskId);
 
         taskMemberService.requireEditor(taskId, userId);
 
         return task;
+    }
+
+    private TaskDto requireTask(
+            Long taskId
+    ) {
+        return taskRepository.findById(taskId)
+                .orElseThrow(() -> new TaskNotFoundException(taskId));
     }
 
     @Transactional(readOnly = true)

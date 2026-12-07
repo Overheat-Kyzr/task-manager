@@ -1,6 +1,7 @@
 package com.team.task_manager.service.user;
 
 import com.team.task_manager.repository.user.UserRepository;
+import com.team.task_manager.controller.error.exception.user.UserNotFoundException;
 import com.team.task_manager.repository.user.entity.UserDto;
 import com.team.task_manager.service.security.auth.AuthService;
 import com.team.task_manager.service.security.auth.entity.CredentialsDto;
@@ -18,6 +19,14 @@ public class UserService {
     @Transactional(readOnly = true)
     public List<UserDto> findAll() {
         return userRepository.findAll();
+    }
+
+    @Transactional(readOnly = true)
+    public UserDto findById(
+            Long userId
+    ) {
+        return userRepository.findById(userId)
+                .orElseThrow(() -> new UserNotFoundException(userId));
     }
 
     @Transactional

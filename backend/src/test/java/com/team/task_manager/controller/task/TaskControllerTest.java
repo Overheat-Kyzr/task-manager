@@ -27,8 +27,9 @@ import com.team.task_manager.service.security.entity.AuthenticatedUser;
 import com.team.task_manager.repository.user.entity.UserRole;
 import com.team.task_manager.service.task.TaskMemberService;
 import com.team.task_manager.service.task.TaskService;
+import com.team.task_manager.repository.user.entity.UserDto;
+import com.team.task_manager.service.user.UserService;
 import com.team.task_manager.service.task.entity.filter.TaskFilterCriteria;
-import com.team.task_manager.service.task.entity.sort.SortAlgorithm;
 import com.team.task_manager.service.task.entity.sort.SortDirection;
 import com.team.task_manager.service.task.entity.sort.TaskSortField;
 import com.team.task_manager.service.task.entity.sort.TopNAlgorithm;
@@ -36,6 +37,8 @@ import java.time.OffsetDateTime;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -47,6 +50,13 @@ import tools.jackson.databind.json.JsonMapper;
 
 class TaskControllerTest {
     private static final Long USER_ID = 10L;
+    private static final UserDto ACCESS = new UserDto(
+            USER_ID,
+            "egor",
+            "hash",
+            UserRole.USER,
+            null
+    );
 
     private TaskService taskService;
     private TaskMemberService taskMemberService;
@@ -56,11 +66,14 @@ class TaskControllerTest {
     void setUp() {
         taskService = mock(TaskService.class);
         taskMemberService = mock(TaskMemberService.class);
+        UserService userService = mock(UserService.class);
+        when(userService.findById(USER_ID)).thenReturn(ACCESS);
         TaskController controller = new TaskController(
                 taskService,
                 taskMemberService,
                 new TaskMapper(),
-                mock(TaskImportReader.class)
+                mock(TaskImportReader.class),
+                userService
         );
         JacksonConfig config = new JacksonConfig();
         var builder = JsonMapper.builder()
@@ -108,7 +121,7 @@ class TaskControllerTest {
     // Проверяет ответ 409 при завершении задачи с невыполненными зависимостями
     @Test
     void returnsConflictWhenTaskDependenciesAreIncomplete() throws Exception {
-        when(taskService.update(eq(20L), any(), eq(USER_ID)))
+        when(taskService.update(eq(20L), any(), eq(ACCESS)))
                 .thenThrow(new TaskCompletionBlockedException(20L));
 
         mockMvc.perform(
@@ -140,30 +153,32 @@ class TaskControllerTest {
         verifyNoInteractions(taskService);
     }
 
-    // Проверяет отсутствие заданного поля сортировки при запросе без параметров
-    @Test
-    void doesNotRequestSortingWhenSortFieldIsMissing() throws Exception {
+    // Проверяет отсутствие сортировки и стандартные значения параметров
+    @ParameterizedTest
+    @ValueSource(
+            strings = {"/tasks", "/tasks?direction=&algorithm=", "/tasks?algorithm=QUICK",
+                    "/tasks?algorithm=UNKNOWN"}
+    )
+    void doesNotRequestSortingWhenSortFieldIsMissing(
+            String url
+    ) throws Exception {
         TaskFilterCriteria emptyFilter = new TaskFilterCriteria(
                 null,
                 null,
                 null,
                 null
         );
-        when(
-                taskService
-                        .findAll(USER_ID, emptyFilter, null, SortDirection.ASC, SortAlgorithm.MERGE)
-        ).thenReturn(
+        when(taskService.findAll(ACCESS, emptyFilter, null, SortDirection.ASC)).thenReturn(
                 new AlgorithmResult<>(
                         java.util.List.of(),
                         0
                 )
         );
 
-        mockMvc.perform(get("/tasks"))
+        mockMvc.perform(get(url))
                 .andExpect(status().isOk());
 
-        verify(taskService)
-                .findAll(USER_ID, emptyFilter, null, SortDirection.ASC, SortAlgorithm.MERGE);
+        verify(taskService).findAll(ACCESS, emptyFilter, null, SortDirection.ASC);
     }
 
     // Проверяет передачу фильтров и сортировки из запроса в сервис
@@ -174,12 +189,12 @@ class TaskControllerTest {
 
         when(
                 taskService.findAll(
-                        USER_ID, new TaskFilterCriteria(
+                        ACCESS, new TaskFilterCriteria(
                                 TaskStatus.planned,
                                 3,
                                 deadlineFrom,
                                 deadlineTo
-                        ), TaskSortField.DEADLINE, SortDirection.DESC, SortAlgorithm.QUICK
+                        ), TaskSortField.DEADLINE, SortDirection.DESC
                 )
         ).thenReturn(
                 new AlgorithmResult<>(
@@ -200,12 +215,12 @@ class TaskControllerTest {
                 .andExpect(status().isOk());
 
         verify(taskService).findAll(
-                USER_ID, new TaskFilterCriteria(
+                ACCESS, new TaskFilterCriteria(
                         TaskStatus.planned,
                         3,
                         deadlineFrom,
                         deadlineTo
-                ), TaskSortField.DEADLINE, SortDirection.DESC, SortAlgorithm.QUICK
+                ), TaskSortField.DEADLINE, SortDirection.DESC
         );
     }
 
@@ -248,7 +263,7 @@ class TaskControllerTest {
                 createdAt
         );
         when(taskService.create(any(), eq(USER_ID))).thenReturn(createdTask);
-        when(taskMemberService.findAll(1L, USER_ID)).thenReturn(
+        when(taskMemberService.findAll(1L, ACCESS)).thenReturn(
                 java.util.List.of(
                         new TaskMemberDto(
                                 1L,
@@ -276,7 +291,7 @@ class TaskControllerTest {
                 .andExpect(jsonPath("$.members[0].role").value("owner"));
 
         verify(taskService).create(any(), eq(USER_ID));
-        verify(taskMemberService).findAll(1L, USER_ID);
+        verify(taskMemberService).findAll(1L, ACCESS);
     }
 
     // Проверяет ответ 204 без тела после изменения задачи
@@ -289,7 +304,7 @@ class TaskControllerTest {
                 .andExpect(status().isNoContent())
                 .andExpect(content().string(""));
 
-        verify(taskService).update(eq(20L), any(), eq(USER_ID));
+        verify(taskService).update(eq(20L), any(), eq(ACCESS));
         verifyNoInteractions(taskMemberService);
     }
 
@@ -308,8 +323,8 @@ class TaskControllerTest {
                 createdAt,
                 createdAt
         );
-        when(taskService.findById(20L, USER_ID)).thenReturn(task);
-        when(taskMemberService.findAll(20L, USER_ID)).thenReturn(
+        when(taskService.findById(20L, ACCESS)).thenReturn(task);
+        when(taskMemberService.findAll(20L, ACCESS)).thenReturn(
                 java.util.List.of(
                         new TaskMemberDto(
                                 20L,
@@ -365,7 +380,7 @@ class TaskControllerTest {
     // Проверяет HTTP-ответ со списком участников задачи
     @Test
     void returnsTaskMembersForAuthenticatedUser() throws Exception {
-        when(taskMemberService.findAll(20L, USER_ID)).thenReturn(
+        when(taskMemberService.findAll(20L, ACCESS)).thenReturn(
                 java.util.List.of(
                         new TaskMemberDto(
                                 20L,
@@ -423,7 +438,7 @@ class TaskControllerTest {
                 .andExpect(status().isNoContent())
                 .andExpect(content().string(""));
 
-        verify(taskService).delete(20L, USER_ID);
+        verify(taskService).delete(20L, ACCESS);
     }
 
     // Проверяет список задач и время во всех четырёх ответах без описания и
@@ -441,7 +456,7 @@ class TaskControllerTest {
                 null,
                 null
         );
-        when(taskService.findAll(eq(USER_ID), any(), any(), any(), any())).thenReturn(
+        when(taskService.findAll(eq(ACCESS), any(), any(), any())).thenReturn(
                 new AlgorithmResult<>(
                         java.util.List.of(task),
                         1.42

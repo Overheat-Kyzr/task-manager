@@ -94,6 +94,11 @@ class TaskRepositoryTest {
 
         List<TaskDto> tasks = repository.findAllByUserId(userId);
 
+        assertTrue(
+                repository.findAllByUserId(null)
+                        .isEmpty()
+        );
+
         assertEquals(
                 List.of(shared.id()), tasks.stream()
                         .map(TaskDto::id)

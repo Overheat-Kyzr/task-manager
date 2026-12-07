@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Optional;
 
 public interface TaskRepository {
+    List<TaskDto> findAll();
+
     List<TaskDto> findAllByUserId(
             Long userId
     );

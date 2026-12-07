@@ -12,6 +12,7 @@ import com.team.task_manager.repository.task.entity.TaskMemberDto;
 import com.team.task_manager.repository.task.member.TaskMemberRepository;
 import com.team.task_manager.repository.user.UserRepository;
 import com.team.task_manager.repository.user.entity.UserDto;
+import com.team.task_manager.repository.user.entity.UserRole;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -27,10 +28,12 @@ public class TaskMemberService {
     @Transactional(readOnly = true)
     public List<TaskMemberDto> findAll(
             Long taskId,
-            Long currentUserId
+            UserDto user
     ) {
         requireTask(taskId);
-        requireAccess(taskId, currentUserId);
+        if (user.role() != UserRole.ADMIN) {
+            requireAccess(taskId, user.id());
+        }
         return taskMemberRepository.findAll(taskId);
     }
 

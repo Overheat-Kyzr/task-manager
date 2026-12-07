@@ -30,6 +30,13 @@ class TaskMemberServiceTest {
     private static final Long TASK_ID = 20L;
     private static final Long OWNER_ID = 10L;
     private static final Long MEMBER_ID = 30L;
+    private static final UserDto MEMBER = new UserDto(
+            MEMBER_ID,
+            "stepa",
+            "hash",
+            UserRole.USER,
+            null
+    );
 
     private TaskRepository taskRepository;
     private TaskMemberRepository taskMemberRepository;
@@ -64,13 +71,13 @@ class TaskMemberServiceTest {
                 .thenReturn(Optional.of(TaskMemberRole.viewer));
         when(taskMemberRepository.findAll(TASK_ID)).thenReturn(members);
 
-        assertEquals(members, service.findAll(TASK_ID, MEMBER_ID));
+        assertEquals(members, service.findAll(TASK_ID, MEMBER));
     }
 
     // Проверяет запрет просмотра участников без доступа к задаче
     @Test
     void deniesMembersToUserWithoutAccess() {
-        assertThrows(TaskAccessDeniedException.class, () -> service.findAll(TASK_ID, MEMBER_ID));
+        assertThrows(TaskAccessDeniedException.class, () -> service.findAll(TASK_ID, MEMBER));
     }
 
     // Проверяет добавление редактора владельцем по ID пользователя

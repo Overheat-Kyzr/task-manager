@@ -25,6 +25,14 @@ public class JooqTaskRepository implements TaskRepository {
     private final DSLContext dsl;
 
     @Override
+    public List<TaskDto> findAll() {
+        List<TaskDto> tasks = dsl.selectFrom(TASKS)
+                .orderBy(TASKS.ID)
+                .fetch(JooqTaskRepository::toDto);
+        return withRelations(tasks);
+    }
+
+    @Override
     public List<TaskDto> findAllByUserId(
             Long userId
     ) {

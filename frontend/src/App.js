@@ -4,6 +4,7 @@ import './App.css';
 const statuses = { planned: 'Запланирована', started: 'В работе', completed: 'Выполнена' };
 const algorithms = { BST: 'Дерево поиска (BST)', QUICK: 'Быстрая сортировка', MERGE: 'Слиянием', INSERTION: 'Вставками' };
 const roleLabels = { owner: 'Владелец', editor: 'Редактор', viewer: 'Читатель' };
+const invalidCredentialsMessage = 'Неверный логин или пароль';
 const milliseconds = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 6 });
 
 function deadlineBoundary(day, endOfDay) {
@@ -69,6 +70,10 @@ function Auth({ onLogin }) {
     const form = new FormData(event.currentTarget);
     const credentials = { username: form.get('username').trim(), password: form.get('password') };
     setError('');
+    if (!register && (!credentials.username || !credentials.password.trim())) {
+      setError(invalidCredentialsMessage);
+      return;
+    }
     setBusy(true);
     let registered = false;
     try {
@@ -79,18 +84,20 @@ function Auth({ onLogin }) {
       }
       onLogin(await api('/auth/login', 'POST', credentials));
     } catch (err) {
+      const loginFailed = !register || registered;
+      const message = loginFailed && err.status === 401 ? invalidCredentialsMessage : err.message;
       if (registered) setRegister(false);
-      setError(registered ? 'Аккаунт создан. Попробуй войти вручную. ' + err.message : err.message);
+      setError(registered ? 'Аккаунт создан. Попробуй войти вручную. ' + message : message);
     } finally {
       setBusy(false);
     }
   }
 
-  return <main className="auth"><form className="panel stack" onSubmit={submit}>
+  return <main className="auth"><form className="panel stack" onSubmit={submit} noValidate={!register}>
     <h1 className="taskflow-brand"><BrandLogo />Taskflow</h1>
     <h2>{register ? 'Регистрация' : 'Вход'}</h2>
-    <label>Логин<input name="username" autoComplete="username" maxLength={50} required /></label>
-    <label>Пароль<input name="password" type="password" autoComplete={register ? 'new-password' : 'current-password'} minLength={register ? 8 : 4} maxLength={72} required /></label>
+    <label>Логин<input name="username" autoComplete="username" maxLength={register ? 50 : undefined} required /></label>
+    <label>Пароль<input name="password" type="password" autoComplete={register ? 'new-password' : 'current-password'} minLength={register ? 8 : undefined} maxLength={register ? 32 : undefined} required /></label>
     {error && <p role="alert">{error}</p>}
     <button disabled={busy}>{register ? 'Создать аккаунт и войти' : 'Войти'}</button>
     <button disabled={busy} type="button" className="secondary" onClick={() => { setRegister(!register); setError(''); }}>

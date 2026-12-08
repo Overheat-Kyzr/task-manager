@@ -22,7 +22,7 @@ server {
     index index.html;
     client_max_body_size 10m;
 
-    location ~ ^/(auth|tasks|statistics|tags)(/|$) {
+    location ~ ^/(auth|tasks|statistics|tags|admin)(/|$) {
         resolver 127.0.0.11 valid=10s ipv6=off;
         set $api_upstream ${API_UPSTREAM};
         proxy_pass $api_upstream;
@@ -31,8 +31,12 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 
+    location /static/ {
+        try_files $uri =404;
+    }
+
     location / {
-        try_files $uri $uri/ =404;
+        try_files $uri $uri/ /index.html;
     }
 }
 NGINX

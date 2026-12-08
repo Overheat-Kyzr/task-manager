@@ -299,7 +299,27 @@ function TaskStatistics({ data }) {
   </>;
 }
 
-function Insights({ tab, onOpenTask }) {
+function taskListPath(params, adminUserId, algorithm) {
+  if (algorithm && adminUserId != null) {
+    const adminParams = new URLSearchParams(params);
+    adminParams.set('userId', adminUserId);
+    adminParams.set('algorithm', algorithm);
+    return '/admin/tasks?' + adminParams;
+  }
+  return '/tasks?' + params;
+}
+
+function topPriorityPath(n, adminUserId, algorithm) {
+  const params = new URLSearchParams({ n });
+  if (adminUserId != null) {
+    params.set('userId', adminUserId);
+    params.set('algorithm', algorithm);
+    return '/admin/tasks/top-priority?' + params;
+  }
+  return '/tasks/top-priority?' + params;
+}
+
+function Insights({ tab, onOpenTask, adminUserId }) {
   const [algorithm, setAlgorithm] = useState('BST');
   const [count, setCount] = useState(5);
   const [countInput, setCountInput] = useState('5');
@@ -311,15 +331,15 @@ function Insights({ tab, onOpenTask }) {
     setError('');
     const request = tab === 'stats' ? api('/statistics/task') : fetchTaskList(tab === 'plan'
       ? '/tasks/recommended'
-      : '/tasks/top-priority?' + new URLSearchParams({ n: count, algorithm }));
+      : topPriorityPath(count, adminUserId, algorithm));
     request.then(data => { if (active) setResult(data); })
       .catch(err => { if (active) setError(err.message); });
     return () => { active = false; };
-  }, [tab, algorithm, count]);
+  }, [tab, algorithm, count, adminUserId]);
   return <section className="panel stack">
     <h1>{tab === 'plan' ? 'Рекомендуемый порядок' : tab === 'top' ? 'Высший приоритет' : 'Статистика'}</h1>
     {tab === 'top' && <div className="row insight-controls">
-      <label>Алгоритм<select value={algorithm} onChange={event => setAlgorithm(event.target.value)}>{Object.entries(algorithms).map(([key, title]) => <option key={key} value={key}>{title}</option>)}</select></label>
+      {adminUserId != null && <label>Алгоритм<select value={algorithm} onChange={event => setAlgorithm(event.target.value)}>{Object.entries(algorithms).map(([key, title]) => <option key={key} value={key}>{title}</option>)}</select></label>}
       <form className="row" onSubmit={event => { event.preventDefault(); setCount(Number(countInput)); }}>
         <label>Количество задач<input type="number" min="1" max="2147483647" step="1" required
           value={countInput} onChange={event => setCountInput(event.target.value)} /></label>
@@ -444,6 +464,7 @@ function QuickFieldDialog({ task, field, onClose, onSaved }) {
 }
 
 function Workspace({ user, onLogout, tab, onTabChange }) {
+  const adminUserId = user.role === 'ADMIN' ? user.id : null;
   const [tasks, setTasks] = useState([]);
   const [allTasks, setAllTasks] = useState([]);
   const [tags, setTags] = useState([]);
@@ -485,13 +506,12 @@ function Workspace({ user, onLogout, tab, onTabChange }) {
     if (sort) {
       params.set('sortBy', sort);
       params.set('direction', sort === 'PRIORITY' ? 'DESC' : 'ASC');
-      params.set('algorithm', sortAlgorithm);
       listLabel = hasFilters ? 'Фильтрация и сортировка' : 'Сортировка';
     }
     const name = query.trim();
     const requests = [
       fetchTaskList('/tasks'),
-      params.size ? fetchTaskList('/tasks?' + params) : null,
+      params.size ? fetchTaskList(taskListPath(params, adminUserId, sort ? sortAlgorithm : null)) : null,
       name ? fetchTaskList('/tasks/search?' + new URLSearchParams({ name })) : null,
     ];
     try {
@@ -506,7 +526,7 @@ function Workspace({ user, onLogout, tab, onTabChange }) {
     } catch (err) {
       if (request === requestNumber.current) throw err;
     }
-  }, [status, priority, deadlineFrom, deadlineTo, invalidDateRange, sort, sortAlgorithm, query]);
+  }, [status, priority, deadlineFrom, deadlineTo, invalidDateRange, sort, sortAlgorithm, query, adminUserId]);
 
   useEffect(() => {
     // Справочник тегов загружается целиком, независимо от фильтров задач.
@@ -689,7 +709,7 @@ function Workspace({ user, onLogout, tab, onTabChange }) {
     <nav aria-label="Разделы" className="row">{Object.entries({ tasks: 'Задачи', plan: 'Рекомендуемый порядок', top: 'Высший приоритет', stats: 'Статистика' }).map(([key, title]) =>
       <button key={key} aria-pressed={tab === key} className={tab === key ? '' : 'secondary'} onClick={() => onTabChange(key)}>{title}</button>)}</nav>
     {error && !details && <p role="alert">{error}</p>}
-    {tab !== 'tasks' ? <Insights key={tab} tab={tab} onOpenTask={open} /> : <>
+    {tab !== 'tasks' ? <Insights key={tab} tab={tab} onOpenTask={open} adminUserId={adminUserId} /> : <>
       <section className="panel task-tools" aria-labelledby="tasks-heading">
         <div className="row heading task-tools-header">
           <h1 id="tasks-heading">Задачи</h1>
@@ -745,7 +765,7 @@ function Workspace({ user, onLogout, tab, onTabChange }) {
               <option value="DEADLINE">По сроку</option>
               <option value="NAME">По названию</option>
             </select>
-            {sort && <label>Алгоритм
+            {sort && adminUserId != null && <label>Алгоритм
               <select value={sortAlgorithm} onChange={event => setSortAlgorithm(event.target.value)}>
                 {['MERGE', 'QUICK', 'INSERTION'].map(key => <option key={key} value={key}>{algorithms[key]}</option>)}
               </select>

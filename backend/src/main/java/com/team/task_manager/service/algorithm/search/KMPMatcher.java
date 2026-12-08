@@ -4,7 +4,9 @@ public class KMPMatcher {
     private final String pattern;
     private final int[] lps;
 
-    public KMPMatcher(String pattern) {
+    public KMPMatcher(
+            String pattern
+    ) {
         if (pattern == null || pattern.isBlank()) {
             this.pattern = "";
             this.lps = new int[0];
@@ -14,7 +16,9 @@ public class KMPMatcher {
         this.lps = prefixFunction(this.pattern);
     }
 
-    public boolean contains(String text) {
+    public boolean contains(
+            String text
+    ) {
         if (text == null || text.isBlank() || pattern.isEmpty()) {
             return false;
         }
@@ -41,7 +45,9 @@ public class KMPMatcher {
         return false;
     }
 
-    private int[] prefixFunction(String pat) {
+    private int[] prefixFunction(
+            String pat
+    ) {
         int[] lps = new int[pat.length()];
         int len = 0;
         int i = 1;

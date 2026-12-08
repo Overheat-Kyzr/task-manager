@@ -5,6 +5,19 @@ const statuses = { planned: 'Запланирована', started: 'В рабо�
 const algorithms = { BST: 'Дерево поиска (BST)', QUICK: 'Быстрая сортировка', MERGE: 'Слиянием', INSERTION: 'Вставками' };
 const roleLabels = { owner: 'Владелец', editor: 'Редактор', viewer: 'Читатель' };
 const invalidCredentialsMessage = 'Неверный логин или пароль';
+const workspacePaths = {
+  tasks: '/app/tasks',
+  plan: '/app/recommended',
+  top: '/app/top-priority',
+  stats: '/app/statistics',
+};
+
+function resolvePage(path, signedIn) {
+  if (signedIn) {
+    return Object.values(workspacePaths).includes(path) ? path : workspacePaths.tasks;
+  }
+  return path === '/register' ? path : '/login';
+}
 const milliseconds = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 6 });
 
 function deadlineBoundary(day, endOfDay) {
@@ -60,8 +73,7 @@ function TaskStatus({ status }) {
   return <span className={`task-status task-status-${status}`}>{statuses[status]}</span>;
 }
 
-function Auth({ onLogin }) {
-  const [register, setRegister] = useState(false);
+function Auth({ onLogin, register, onSwitch }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -86,7 +98,7 @@ function Auth({ onLogin }) {
     } catch (err) {
       const loginFailed = !register || registered;
       const message = loginFailed && err.status === 401 ? invalidCredentialsMessage : err.message;
-      if (registered) setRegister(false);
+      if (registered) onSwitch(false, true);
       setError(registered ? 'Аккаунт создан. Попробуй войти вручную. ' + message : message);
     } finally {
       setBusy(false);
@@ -100,7 +112,7 @@ function Auth({ onLogin }) {
     <label>Пароль<input name="password" type="password" autoComplete={register ? 'new-password' : 'current-password'} minLength={register ? 8 : undefined} maxLength={register ? 32 : undefined} required /></label>
     {error && <p role="alert">{error}</p>}
     <button disabled={busy}>{register ? 'Создать аккаунт и войти' : 'Войти'}</button>
-    <button disabled={busy} type="button" className="secondary" onClick={() => { setRegister(!register); setError(''); }}>
+    <button disabled={busy} type="button" className="secondary" onClick={() => { setError(''); onSwitch(!register); }}>
       {register ? 'Уже есть аккаунт' : 'Зарегистрироваться'}
     </button>
   </form></main>;
@@ -431,8 +443,7 @@ function QuickFieldDialog({ task, field, onClose, onSaved }) {
   </dialog>;
 }
 
-function Workspace({ user, onLogout }) {
-  const [tab, setTab] = useState('tasks');
+function Workspace({ user, onLogout, tab, onTabChange }) {
   const [tasks, setTasks] = useState([]);
   const [allTasks, setAllTasks] = useState([]);
   const [tags, setTags] = useState([]);
@@ -676,7 +687,7 @@ function Workspace({ user, onLogout }) {
   return <main className="workspace stack">
     <header className="row heading"><strong>Taskflow</strong><span>{user.username} · ID {user.id}</span><button className="secondary" onClick={onLogout}>Выйти</button></header>
     <nav aria-label="Разделы" className="row">{Object.entries({ tasks: 'Задачи', plan: 'Рекомендуемый порядок', top: 'Высший приоритет', stats: 'Статистика' }).map(([key, title]) =>
-      <button key={key} aria-pressed={tab === key} className={tab === key ? '' : 'secondary'} onClick={() => setTab(key)}>{title}</button>)}</nav>
+      <button key={key} aria-pressed={tab === key} className={tab === key ? '' : 'secondary'} onClick={() => onTabChange(key)}>{title}</button>)}</nav>
     {error && !details && <p role="alert">{error}</p>}
     {tab !== 'tasks' ? <Insights key={tab} tab={tab} onOpenTask={open} /> : <>
       <section className="panel task-tools" aria-labelledby="tasks-heading">
@@ -817,6 +828,27 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
+  const [pathname, setPathname] = useState(() => window.location.pathname);
+
+  const navigate = useCallback((path, replace = false) => {
+    if (window.location.pathname !== path) {
+      if (replace) window.history.replaceState(null, '', path);
+      else window.history.pushState(null, '', path);
+    }
+    setPathname(path);
+  }, []);
+
+  useEffect(() => {
+    const readPath = () => setPathname(window.location.pathname);
+    window.addEventListener('popstate', readPath);
+    return () => window.removeEventListener('popstate', readPath);
+  }, []);
+
+  const page = resolvePage(pathname, Boolean(user));
+  useEffect(() => {
+    if (ready && pathname !== page) navigate(page, true);
+  }, [ready, pathname, page, navigate]);
+
   useEffect(() => {
     api('/auth/me').then(setUser).catch(err => {
       if (err.status !== 401) setError(err.message);
@@ -831,6 +863,12 @@ export default function App() {
   }
   if (!ready) return <p className="workspace">Проверяю вход…</p>;
   return <>{error && <div className="workspace"><p role="alert">{error}</p></div>}
-    {user ? <Workspace user={user} onLogout={logout} /> : <Auth onLogin={account => { setError(''); setUser(account); }} />}
+    {user
+      ? <Workspace user={user} onLogout={logout}
+          tab={Object.keys(workspacePaths).find(key => workspacePaths[key] === page)}
+          onTabChange={key => navigate(workspacePaths[key])} />
+      : <Auth register={page === '/register'}
+          onSwitch={(register, replace) => navigate(register ? '/register' : '/login', replace)}
+          onLogin={account => { setError(''); setUser(account); }} />}
   </>;
 }

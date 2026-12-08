@@ -1,8 +1,5 @@
 package com.team.task_manager.service.algorithm.search;
 
-import java.util.ArrayList;
-import java.util.List;
-
 public class KMPMatcher {
     private final String pattern;
     private final int[] lps;

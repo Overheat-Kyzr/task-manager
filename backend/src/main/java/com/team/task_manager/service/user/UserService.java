@@ -53,10 +53,6 @@ public class UserService {
     public List<UserDto> searchUsers(
             String query
     ) {
-        if (query == null || query.isBlank()) {
-            return List.of();
-        }
-
         List<UserDto> allUsers = userRepository.findAll();
 
         KMPMatcher matcher = new KMPMatcher(query);

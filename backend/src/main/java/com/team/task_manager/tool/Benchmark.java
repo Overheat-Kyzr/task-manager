@@ -158,6 +158,25 @@ public class Benchmark {
                 "  %-25s: %6.2f мс%n", "KMP (Поиск по N задачам)",
                 (endKmpSearch - startKmpSearch) / 1_000_000.0
         );
+
+        List<Long> expectedIds = tasks.stream()
+                .filter(
+                        t -> t.name()
+                                .contains(existQuery)
+                )
+                .map(TaskDto::id)
+                .toList();
+
+        Set<Long> actualIds = kmpResult.stream()
+                .map(TaskDto::id)
+                .collect(Collectors.toSet());
+
+        if (actualIds.size() != expectedIds.size() || !actualIds.containsAll(expectedIds)) {
+            throw new IllegalStateException(
+                    "ОШИБКА: КМП нашел неверное количество задач! Ожидалось: " + expectedIds.size()
+                            + ", Найдено: " + actualIds.size()
+            );
+        }
     }
 
     private static void benchmarkFilter(

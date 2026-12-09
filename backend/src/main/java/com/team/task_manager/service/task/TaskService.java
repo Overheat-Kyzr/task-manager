@@ -510,25 +510,16 @@ public class TaskService {
     }
 
     @Transactional(readOnly = true)
-    public List<TaskDto> searchTasksByKMP(
+    public List<TaskDto> searchTasks(
             Long userId,
             String query
     ) {
-        if (query == null || query.isBlank()) {
-            return List.of();
-        }
-
         List<TaskDto> tasks = taskRepository.findAllByUserId(userId);
-        List<TaskDto> result = new ArrayList<>();
 
         KMPMatcher matcher = new KMPMatcher(query);
 
-        for (TaskDto task : tasks) {
-            if (matcher.contains(task.name())) {
-                result.add(task);
-            }
-        }
-
-        return result;
+        return tasks.stream()
+                .filter(task -> matcher.contains(task.name()))
+                .toList();
     }
 }
